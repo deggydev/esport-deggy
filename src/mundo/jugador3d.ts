@@ -742,6 +742,10 @@ export class Modelo3D {
         m.material = (m.material as THREE.Material).name === 'cara' ? matCara : mats.piel;
       });
       cabezaGLB.quaternion.identity();
+      // tapón del cuello: va con la cabeza y se hunde en el torso, así al girar no queda hueco entre los dos
+      const tapon = new THREE.Mesh(geo('taponCuello', () => new THREE.CylinderGeometry(0.047, 0.054, 0.15, 14)), mats.piel);
+      tapon.position.y = -0.01;
+      this.cabeza.add(tapon);
       cabezaGLB.add(this.peloGLB);
       this.piezasPelo = piezas;
       this.cabezaMalla = cabezaGLB;
