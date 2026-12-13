@@ -24,6 +24,7 @@ export class Hud {
   private elZocalo: HTMLDivElement;
   private elRet: HTMLDivElement;
   private elBarra: HTMLDivElement;
+  private rastro: number[] = [];
   private elCalif: HTMLDivElement;
   private elEtiqueta: HTMLDivElement;
   private elRep: HTMLDivElement;
@@ -55,7 +56,26 @@ export class Hud {
     this.elAyuda = h('div', { class: 'ayuda' });
     this.elZocalo = h('div', { class: 'zocalo' });
     this.elRet = h('div', { class: 'reticula' });
+    // mira de tiro: anillo de segmentos que gira, anillo interior punteado, esquinas, cruz y punto
+    this.elRet.innerHTML = `<svg viewBox="-60 -60 120 120" width="120" height="120">
+      <g class="r-giro"><path d="M0,-44 A44,44 0 0 1 31,-31" /><path d="M44,0 A44,44 0 0 1 31,31" /><path d="M0,44 A44,44 0 0 1 -31,31" /><path d="M-44,0 A44,44 0 0 1 -31,-31" /></g>
+      <circle class="r-int" r="30" />
+      <g class="r-esq"><path d="M-54,-38 V-54 H-38" /><path d="M54,-38 V-54 H38" /><path d="M-54,38 V54 H-38" /><path d="M54,38 V54 H38" /></g>
+      <g class="r-cruz"><path d="M0,-24 V-10 M0,10 V24 M-24,0 H-10 M10,0 H24" /></g>
+      <circle class="r-punto" r="3.5" />
+    </svg><div class="r-txt">APUNTA</div>`;
     this.elBarra = h('div', { class: 'barra-precision' });
+    // barra de precisión: se arma una vez y luego solo se mueven sus partes
+    this.elBarra.append(
+      h('div', { class: 'bp-titulo' }, h('span', {}, 'PRECISIÓN'), h('span', { class: 'bp-tecla' }, 'ESPACIO')),
+      h('div', { class: 'bp-pista' },
+        h('div', { class: 'bp-marcas' }, ...Array.from({ length: 19 }, (_, i) => h('i', { style: { left: (i + 1) * 5 + '%' } }))),
+        h('div', { class: 'amarilla' }),
+        h('div', { class: 'verde' }, h('span', {}, 'PERFECTO')),
+        h('div', { class: 'rastro r3' }), h('div', { class: 'rastro r2' }), h('div', { class: 'rastro r1' }),
+        h('div', { class: 'linea' }, h('i', { class: 'arriba' }), h('i', { class: 'abajo' })),
+      ),
+    );
     this.elCalif = h('div', { class: 'calif' });
     this.elEtiqueta = h('div', { class: 'etiqueta' });
     this.elRep = h('div', { class: 'rep' }, icono('repeticion'), 'REPETICIÓN');
@@ -109,6 +129,11 @@ export class Hud {
     this.tAviso = tipo === 'gol' ? 3.4 : 2.2;
   }
 
+  quitarAviso() {
+    this.tAviso = 0;
+    this.elAviso.style.display = 'none';
+  }
+
   // Cortinilla de transmisión: barras con los colores de la liga y su logo; tapa la pantalla un instante.
   cortinilla(l: Liga) {
     const hx = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -139,6 +164,7 @@ export class Hud {
     this.elRet.style.display = visible ? 'block' : 'none';
     this.elRet.style.left = x + 'px';
     this.elRet.style.top = y + 'px';
+    (this.elRet.querySelector('.r-txt') as HTMLElement).textContent = fija ? 'FIJADO' : 'APUNTA';
     this.elRet.classList.toggle('fija', fija);
   }
 
@@ -146,12 +172,16 @@ export class Hud {
     this.elBarra.style.display = visible ? 'block' : 'none';
     if (!visible) return;
     const am = 0.09;
-    this.elBarra.innerHTML = '';
-    this.elBarra.append(
-      h('div', { class: 'amarilla', style: { left: (ini - am) * 100 + '%', width: (fin - ini + am * 2) * 100 + '%' } }),
-      h('div', { class: 'verde', style: { left: ini * 100 + '%', width: (fin - ini) * 100 + '%' } }),
-      h('div', { class: 'linea', style: { left: pos * 100 + '%' } }),
-    );
+    const q = (s: string) => this.elBarra.querySelector(s) as HTMLElement;
+    Object.assign(q('.amarilla').style, { left: (ini - am) * 100 + '%', width: (fin - ini + am * 2) * 100 + '%' });
+    Object.assign(q('.verde').style, { left: ini * 100 + '%', width: (fin - ini) * 100 + '%' });
+    // la línea deja un rastro de tres sombras detrás
+    this.rastro.unshift(pos);
+    this.rastro.length = 4;
+    q('.linea').style.left = pos * 100 + '%';
+    ['.r1', '.r2', '.r3'].forEach((s, i) => (q(s).style.left = (this.rastro[i + 1] ?? pos) * 100 + '%'));
+    const dentro = pos >= ini && pos <= fin;
+    this.elBarra.classList.toggle('en-verde', dentro);
   }
 
   calificar(t: string) {
@@ -380,13 +410,13 @@ export class Hud {
     this.alEnter = () => { this.cerrarModal(); continuar(); };
   }
 
-  final(p: Partido) {
+  final(p: Partido, titulo = 'FINAL DEL PARTIDO') {
     this.cerrarModal();
     this.alFinal?.(p.equipos[0].goles, p.equipos[1].goles);
     setTimeout(() => {
       const panel = h('div', { class: 'panel columna' },
-        h('h2', { style: { font: '28px var(--titulo)', margin: 0, textAlign: 'center' } }, 'FINAL DEL PARTIDO'),
-        this.resultado(p),
+        h('h2', { style: { font: '28px var(--titulo)', margin: 0, textAlign: 'center' } }, titulo),
+        p.serie ? h('div', { class: 'resultado' }, h('span', {}, p.equipos[0].datos.corto), h('span', { style: { color: 'var(--acento)' } }, `${p.equipos[0].goles} - ${p.equipos[1].goles}`), h('span', {}, p.serie.tipo === 'libres' ? 'GOLES' : p.equipos[1].datos.corto)) : this.resultado(p),
         h('div', { class: 'fila' },
           boton(`${this.textoRevancha} (Enter)`, () => { this.cerrarModal(); this.alRevancha?.(); }, { icono: 'revancha', clase: 'primario' }),
           boton('Menú principal', () => { this.cerrarModal(); this.alSalir?.(); }, { icono: 'inicio' }),

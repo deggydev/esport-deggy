@@ -113,12 +113,15 @@ async function iniciar() {
         local, rival, titulares: [titLocal, titRival], formaciones: [c.formacion, '4-4-2'],
         clima: climaPrueba ?? 'cambiante', duracion: c.duracion, dificultad: c.dificultad, cinematica: datos.ajustes.cinematicas,
         visitante: c.visitante,
+        serie: c.modo === 'penales' || c.modo === 'libres' ? c.modo : undefined,
       }, hud);
       hud.conectar(partido);
       if (new URLSearchParams(location.search).get('demo') === '1') partido.demo = true;
       const enTorneo = c.modo === 'torneo' && datos.torneo !== null;
-      hud.alSalir = () => app.irA(enTorneo ? 'torneo' : 'menu');
+      const enSerie = c.modo === 'penales' || c.modo === 'libres';
+      hud.alSalir = () => app.irA(enTorneo ? 'torneo' : enSerie ? 'modos' : 'menu');
       hud.alRevancha = enTorneo ? () => app.irA('torneo') : () => app.jugar();
+      if (enSerie) hud.textoRevancha = 'Otra vez';
       if (enTorneo) {
         hud.textoRevancha = 'Ver la tabla';
         hud.alFinal = (mios, rival) => {
@@ -144,6 +147,8 @@ async function iniciar() {
     if (q.get('clima')) climaPrueba = q.get('clima') as Clima;
     if (q.get('previa') === '0') datos.ajustes.cinematicas = false;
     if (q.get('previa') === '1') datos.ajustes.cinematicas = true;
+    const serieQ = q.get('serie');
+    datos.config.modo = serieQ === 'penales' || serieQ === 'libres' ? serieQ : 'rapido';
     app.jugar();
   } else if (q.get('ir') === 'creador') app.irA('creador');
   else if (q.get('ir') === 'epica') app.verEpica('pasadena');

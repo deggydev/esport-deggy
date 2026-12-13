@@ -324,7 +324,7 @@ export class BalonParado {
   }
 
   // ------------------------------------------------------------------ penal y tiro libre directo
-  prepararPenal(eq: number, victima: Jugador) {
+  prepararPenal(eq: number, victima: Jugador, opc: { pateador?: Jugador; tanda?: boolean } = {}) {
     const p = this.p;
     this.limpiar();
     this.especial = 'penal';
@@ -339,14 +339,18 @@ export class BalonParado {
     p.pelota.colocar(spot.x, spot.z);
     const eqA = p.equipos[eq];
     const eqD = p.equipos[1 - eq];
-    const pateador = eqA.jugadores.filter((j) => !j.expulsado && !j.arquero).sort((a, b) => b.d.tiro - a.d.tiro)[0] ?? victima;
+    const pateador = opc.pateador ?? eqA.jugadores.filter((j) => !j.expulsado && !j.arquero).sort((a, b) => b.d.tiro - a.d.tiro)[0] ?? victima;
     this.ejecutor = pateador;
     let k = 0;
+    const enMedio = [0, 0]; // en la tanda, los demás esperan en la mitad de la cancha
     for (const j of p.campo) {
       if (j.expulsado) continue;
       if (j === pateador) this.metas.set(j, new THREE.Vector3(spot.x - g * 1.5, 0, -0.9));
       else if (j === eqD.arquero) this.metas.set(j, new THREE.Vector3(gx - g * 0.25, 0, 0));
-      else if (j === eqA.arquero) this.metas.set(j, new THREE.Vector3(-gx + g * 0.6, 0, 0));
+      else if (opc.tanda) {
+        const n = enMedio[j.eq]++;
+        this.metas.set(j, new THREE.Vector3((j.eq === 0 ? -1 : 1) * (0.7 + (n % 2) * 0.8), 0, -8 + Math.floor(n / 2) * 1.6 + (n % 2) * 0.8));
+      } else if (j === eqA.arquero) this.metas.set(j, new THREE.Vector3(-gx + g * 0.6, 0, 0));
       else {
         const lado = k % 2 ? 1 : -1;
         this.metas.set(j, new THREE.Vector3(gx - g * (AREA_FONDO + 2 + (k % 3)), 0, lado * (4 + Math.floor(k / 2) * 2.2)));
@@ -359,12 +363,14 @@ export class BalonParado {
     this.objetivo.set(gx, 1.1, 0);
     this.eligeLado = 0;
     this.camaraPenal();
-    p.hud.aviso('¡PENAL!', p.equipos[eq].datos.nombre, 'rojo');
-    narrador.decir('penal', p.vars(null, null, eq), 4);
-    audio.grito(0.6, 3);
+    if (!opc.tanda) {
+      p.hud.aviso('¡PENAL!', p.equipos[eq].datos.nombre, 'rojo');
+      narrador.decir('penal', p.vars(null, null, eq), 4);
+      audio.grito(0.6, 3);
+    }
   }
 
-  prepararLibreDirecto(eq: number, x: number, z: number, victima: Jugador) {
+  prepararLibreDirecto(eq: number, x: number, z: number, victima: Jugador, serie = false) {
     const p = this.p;
     this.limpiar();
     this.especial = 'libre';
@@ -405,7 +411,7 @@ export class BalonParado {
     this.teletransportar(new THREE.Vector3(gx, 0, 0));
     this.objetivo.set(gx, 1.6, -Math.sign(bola.z || 1) * 2.2);
     this.camaraPenal();
-    p.hud.aviso('TIRO LIBRE', p.equipos[eq].datos.nombre, 'normal');
+    if (!serie) p.hud.aviso('TIRO LIBRE', p.equipos[eq].datos.nombre, 'normal');
     narrador.decir('tiro_libre', p.vars(pateador), 3);
   }
 

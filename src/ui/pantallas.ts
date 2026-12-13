@@ -216,8 +216,8 @@ export function pantallaModos(app: App) {
     h('div', { class: 'rejilla-modos' },
       primero,
       carta('copa', 'MI PICHANGA 2026', 'Torneo todos contra todos en tu liga, con tabla de posiciones.', () => { datos.config.modo = 'torneo'; app.irA('torneo'); }),
-      carta('fuego', 'TANDA DE PENALES', 'Cinco penales por lado y muerte súbita.', null),
-      carta('mando', 'ENTRENAMIENTO', 'Cancha libre para practicar fintas y tiros.', null),
+      carta('fuego', 'TANDA DE PENALES', 'Cinco penales por lado y muerte súbita. Tú pateas y tú atajas.', () => { datos.config.modo = 'penales'; app.irA('equipos'); }),
+      carta('pelota', 'TIROS LIBRES', 'Cinco tiros libres de lejos con barrera. ¿Cuántos clavas?', () => { datos.config.modo = 'libres'; app.irA('equipos'); }),
     ),
     ayudaTeclas(),
   );
@@ -355,7 +355,9 @@ export function pantallaEquipos(app: App) {
   }
   marcarElegidos();
   refrescar();
-  const seguir = boton('Siguiente', () => app.irA('planteles'), { icono: 'der', clase: 'primario' });
+  const serie = c.modo === 'penales' || c.modo === 'libres';
+  // en penales y tiros libres se va directo a la cancha
+  const seguir = boton(serie ? '¡A la cancha!' : 'Siguiente', () => (serie ? app.jugar() : app.irA('planteles')), { icono: 'der', clase: 'primario' });
   seguir.addEventListener('enfocado', volverALoElegido);
   const azar = boton('Al azar', () => {
     const a = Math.floor(Math.random() * equipos.length);
@@ -369,7 +371,7 @@ export function pantallaEquipos(app: App) {
   }, { icono: 'azar' });
   azar.addEventListener('enfocado', volverALoElegido);
   m.append(
-    cabecera('ELIGE LOS EQUIPOS', `${liga.nombre} · juegas de ${c.visitante ? 'VISITANTE' : 'LOCAL'} · ENTER sobre un escudo lo elige`, () => app.irA('lado')),
+    cabecera('ELIGE LOS EQUIPOS', `${liga.nombre} · ${serie ? (c.modo === 'penales' ? 'TANDA DE PENALES' : 'TIROS LIBRES') : `juegas de ${c.visitante ? 'VISITANTE' : 'LOCAL'}`} · ENTER sobre un escudo lo elige`, () => app.irA(serie ? 'modos' : 'lado')),
     h('div', { class: 'versus3d' },
       h('div', { class: 'lado' }, h('div', { class: 'titulo-lado' }, 'TU EQUIPO'), rejillas.local, infoL),
       h('div', { class: 'centro' }, h('div', { class: 'vs' }, 'VS')),
@@ -380,7 +382,7 @@ export function pantallaEquipos(app: App) {
   );
   capa().append(m);
   app.teclasMenu = () => {
-    if (tecla.pulsada('Escape')) app.irA('lado');
+    if (tecla.pulsada('Escape')) app.irA(c.modo === 'penales' || c.modo === 'libres' ? 'modos' : 'lado');
   };
 }
 

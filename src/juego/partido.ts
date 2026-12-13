@@ -16,6 +16,7 @@ import { POSE, Modelo3D } from '../mundo/jugador3d';
 import { pensarEquipo, decidirPortador, arqueroPensar } from './ia';
 import { controlarUsuario } from './usuario';
 import { BalonParado } from './balonParado';
+import { Serie, type TipoSerie } from './serie';
 import { Cinematica } from './cinematica';
 import type { Hud } from '../ui/hud';
 import { datos } from '../nucleo/guardado';
@@ -31,6 +32,7 @@ export interface ConfigPartido {
   dificultad: Dificultad;
   cinematica: boolean;
   visitante?: boolean; // el usuario (equipo 0) juega en la cancha del rival
+  serie?: TipoSerie; // tanda de penales o desafío de tiros libres en vez de partido
 }
 
 export type Fase = 'cinematica' | 'parado' | 'juego' | 'especial' | 'gol' | 'repeticion' | 'entretiempo' | 'final' | 'falta' | 'tarjeta' | 'transicion';
@@ -97,6 +99,7 @@ export class Partido {
   private tPeligro = 0;
   carga = 0; // potencia del remate (R mantenida)
   terminado = false;
+  serie: Serie | null = null;
   alTerminar: (() => void) | null = null;
   ultimoGol: { eq: number; autor: Jugador | null } | null = null;
   // celebración elegida al azar para cada gol
@@ -196,7 +199,10 @@ export class Partido {
     narrador.alSubtitulo = (t) => this.hud.subtitulo(t);
     this.hud.marcador(this);
     this.sacoPrimero = Math.random() < 0.5 ? 0 : 1;
-    if (this.cfg.cinematica) {
+    if (this.cfg.serie) {
+      this.serie = new Serie(this, this.cfg.serie);
+      this.serie.empezar();
+    } else if (this.cfg.cinematica) {
       this.fase = 'cinematica';
       this.cinematica.empezar();
     } else {
@@ -259,6 +265,10 @@ export class Partido {
         this.cinematica.actualizar(dt);
         break;
       case 'juego':
+        if (this.serie) {
+          this.serie.vigilar(dt);
+          break;
+        }
         this.reloj += dt * this.escalaReloj;
         this.simular(dt, true);
         this.chequearTiempo();
@@ -1715,6 +1725,7 @@ export class Partido {
   }
 
   destruir() {
+    this.serie?.destruir();
     narrador.callar();
     audio.tribunaActiva = false;
     audio.lluvia(0);

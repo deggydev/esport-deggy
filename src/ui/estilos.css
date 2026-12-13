@@ -145,17 +145,42 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .zocalo { position: absolute; left: 60px; bottom: 70px; display: none; }
 .zocalo .t { font: 28px var(--titulo); background: var(--acento); color: #14161a; padding: 6px 16px; display: inline-block; }
 .zocalo .s { font: 600 18px var(--cuerpo); background: #0b0c0fe6; padding: 6px 16px; display: block; width: max-content; }
-.reticula { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 3px solid var(--amarillo); border-radius: 50%; display: none; }
-.reticula::before, .reticula::after { content: ''; position: absolute; background: var(--amarillo); }
-.reticula::before { left: 50%; top: -10px; bottom: -10px; width: 2px; margin-left: -1px; }
-.reticula::after { top: 50%; left: -10px; right: -10px; height: 2px; margin-top: -1px; }
-.reticula.fija { border-color: var(--verde); }
-.reticula.fija::before, .reticula.fija::after { background: var(--verde); }
-.barra-precision { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); width: 520px; height: 28px; background: #f2f2f2; border: 2px solid #0b0c0f; border-radius: 3px; display: none; }
-.barra-precision .verde { position: absolute; top: 0; bottom: 0; background: var(--verde); }
+.reticula { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; display: none; pointer-events: none; }
+.reticula svg { overflow: visible; }
+.reticula svg path, .reticula svg circle { fill: none; stroke-linecap: square; }
+.reticula .r-giro { stroke: var(--acento); stroke-width: 6; transform-origin: 0 0; animation: retGira 2.4s linear infinite; }
+.reticula .r-int { stroke: #1ee3ff; stroke-width: 2.5; stroke-dasharray: 5 6; transform-origin: 0 0; animation: retGira 3.2s linear infinite reverse; }
+.reticula .r-esq { stroke: #f2f2f2; stroke-width: 4; animation: retLatido .9s ease-in-out infinite; transform-origin: 0 0; }
+.reticula .r-cruz { stroke: #f2f2f2; stroke-width: 3; }
+.reticula .r-punto { fill: var(--acento) !important; stroke: #0b0c0f; stroke-width: 1.5; }
+.reticula .r-txt { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px) skewX(-10deg); font: 13px var(--titulo); letter-spacing: 2px; background: var(--acento); color: #14161a; padding: 2px 8px; white-space: nowrap; }
+@keyframes retGira { to { transform: rotate(360deg); } }
+@keyframes retLatido { 50% { transform: scale(0.88); } }
+.reticula.fija .r-giro { stroke: var(--verde); animation: none; }
+.reticula.fija .r-int { stroke: var(--verde); animation: none; stroke-dasharray: none; }
+.reticula.fija .r-esq { stroke: var(--verde); animation: none; transform: scale(0.72); }
+.reticula.fija .r-cruz { stroke: var(--verde); }
+.reticula.fija .r-punto { fill: var(--verde) !important; }
+.reticula.fija .r-txt { background: var(--verde); }
+.barra-precision { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%) skewX(-8deg); width: 560px; padding: 8px 12px 12px; background: #0b0c0ff2; border-top: 4px solid var(--acento); border-bottom: 3px solid #1ee3ff; display: none; }
+.bp-titulo { display: flex; justify-content: space-between; font: 14px var(--titulo); letter-spacing: 3px; color: var(--texto); margin-bottom: 8px; }
+.bp-tecla { font: 600 12px var(--cuerpo); letter-spacing: 1px; background: #f2f2f2; color: #14161a; padding: 1px 8px; animation: parpadeo 0.8s steps(2) infinite; }
+.bp-pista { position: relative; height: 30px; background: #e5484d; border: 2px solid #f2f2f2; }
+.bp-marcas { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.bp-marcas i { position: absolute; top: 0; bottom: 0; width: 2px; background: #0b0c0f66; }
+.bp-marcas i:nth-child(odd) { top: 40%; }
 .barra-precision .amarilla { position: absolute; top: 0; bottom: 0; background: var(--amarillo); }
-.barra-precision .linea { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; background: #0b0c0f; }
-.calif { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); font: 30px var(--titulo); display: none; }
+.barra-precision .verde { position: absolute; top: 0; bottom: 0; background: var(--verde); }
+.barra-precision .verde span { position: absolute; left: 50%; top: -24px; transform: translateX(-50%); font: 11px var(--titulo); letter-spacing: 1px; color: var(--verde); white-space: nowrap; }
+.barra-precision.en-verde .verde { background: #7dffa8; }
+.barra-precision.en-verde .bp-pista { border-color: var(--verde); }
+.barra-precision .linea { position: absolute; top: -10px; bottom: -10px; width: 5px; margin-left: -2.5px; background: #f2f2f2; border: 1px solid #0b0c0f; z-index: 3; }
+.barra-precision .linea i { position: absolute; left: 50%; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; margin-left: -8px; }
+.barra-precision .linea .arriba { top: -10px; border-top: 10px solid #f2f2f2; }
+.barra-precision .linea .abajo { bottom: -10px; border-bottom: 10px solid #f2f2f2; }
+.barra-precision .rastro { position: absolute; top: -4px; bottom: -4px; width: 5px; margin-left: -2.5px; background: #f2f2f2; z-index: 3; }
+.barra-precision .rastro.r1 { opacity: .45; } .barra-precision .rastro.r2 { opacity: .25; } .barra-precision .rastro.r3 { opacity: .12; }
+.calif { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%) skewX(-8deg); font: 42px var(--titulo); display: none; text-shadow: 3px 3px 0 #0b0c0f; letter-spacing: 2px; }
 .etiqueta { position: absolute; transform: translate(-50%, -100%); font: 600 13px var(--cuerpo); background: #0b0c0fc0; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
 .rep { position: absolute; right: 24px; top: 18px; background: var(--rojo); color: #fff; font: 18px var(--titulo); padding: 6px 14px; display: none; align-items: center; gap: 8px; }
 .capa-oscura { position: absolute; inset: 0; background: rgba(11, 12, 15, 0.82); display: flex; align-items: center; justify-content: center; }
@@ -543,3 +568,13 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .epica-fin p { font: 500 16px var(--cuerpo); color: var(--texto); margin: 0 0 16px; }
 .carta-epica .anio-epica { position: absolute; right: 16px; top: 12px; font: 30px var(--titulo); color: #1ee3ff; }
 .carta-epica { position: relative; }
+
+/* ---------- tanda de penales / tiros libres ---------- */
+.tanda-hud { position: absolute; top: 58px; right: 18px; background: #0b0c0fe6; border-top: 3px solid var(--acento); padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
+.tanda-titulo { font: 13px var(--titulo); letter-spacing: 2px; color: var(--acento); text-align: center; }
+.tanda-fila { display: flex; align-items: center; gap: 7px; opacity: .75; }
+.tanda-fila.turno { opacity: 1; }
+.tanda-fila b { font: 15px var(--titulo); width: 48px; color: var(--texto); }
+.tanda-fila i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #5b606b; display: inline-block; }
+.tanda-fila i.gol { background: var(--verde); border-color: var(--verde); }
+.tanda-fila i.fallo { background: var(--rojo); border-color: var(--rojo); }
