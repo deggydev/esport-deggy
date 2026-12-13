@@ -5,8 +5,34 @@ import {
   LARGO, ANCHO, HL, HW, ARCO_MEDIO, ARCO_ALTO, ARCO_FONDO, PALO_R, AREA_FONDO, AREA_MEDIO,
   AREA_CHICA_FONDO, AREA_CHICA_MEDIO, PUNTO_PENAL, CIRCULO,
 } from '../juego/cancha';
+import caraTifo from '../../assets/tifo/anthony-baldoceda-cara.png?url';
 
 const MARGEN = 4;
+
+// Textura de mosaico de hinchada: se dibuja en un canvas y encima una grilla de "cartulinas" con leve variación.
+function texturaMosaico(w: number, h: number, dibujar: (c: CanvasRenderingContext2D) => void): { tex: THREE.CanvasTexture; redibujar: () => void } {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const r = semilla(77);
+  const redibujar = () => {
+    c.clearRect(0, 0, w, h);
+    dibujar(c);
+    const k = 14; // cada cartulina
+    for (let y = 0; y < h; y += k) for (let x = 0; x < w; x += k) {
+      const v = r();
+      c.fillStyle = v < 0.5 ? `rgba(0,0,0,${(0.5 - v) * 0.22})` : `rgba(255,255,255,${(v - 0.5) * 0.1})`;
+      c.fillRect(x, y, k - 1, k - 1);
+    }
+    tex.needsUpdate = true;
+  };
+  redibujar();
+  return { tex, redibujar };
+}
 
 function texturaCesped(): THREE.CanvasTexture {
   const ml = LARGO + MARGEN * 2;
@@ -212,6 +238,7 @@ export class Estadio {
     this.arcos();
     this.banderines();
     this.tribunasYTecho(colorLocal, colorVisita);
+    this.mosaicos();
     this.vallas();
     this.torres();
     this.bancas();
@@ -575,6 +602,90 @@ export class Estadio {
     tifo.position.set(0, centro.y + 0.15, centro.z + 0.1);
     tifo.rotation.x = -Math.PI / 2 + ang;
     this.grupo.add(tifo);
+  }
+
+  // Mosaicos gigantes de la hinchada: la cara de Anthony Baldoceda en las dos tribunas largas
+  // ("ANTHONY" a un lado, la cara al medio y "BALDOCEDA" al otro) y "DEGGY" en las tribunas detrás de los arcos.
+  private mosaicos() {
+    // pone un plano sobre la rampa de una tribuna, entre las profundidades d0 y d1
+    const enTribuna = (tex: THREE.Texture, x: number, z: number, rot: number, alto: number, fondo: number, ancho: number, d0: number, d1: number) => {
+      const ang = Math.atan2(alto, fondo);
+      const largo = (d1 - d0) * Math.hypot(alto, fondo) / fondo;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, largo), new THREE.MeshLambertMaterial({ map: tex }));
+      const dm = (d0 + d1) / 2;
+      m.rotation.x = -Math.PI / 2 + ang;
+      m.position.set(0, 1.2 + (dm * alto) / fondo + 0.2, -dm + 0.05);
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = rot;
+      g.add(m);
+      this.grupo.add(g);
+    };
+
+    // tribuna principal (la que ve la cámara de TV): nombre - cara - apellido
+    const W = 4096;
+    const H = 860;
+    let cara: HTMLImageElement | null = null;
+    const principal = texturaMosaico(W, H, (c) => {
+      c.fillStyle = '#14161a';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#ff8a1f';
+      c.fillRect(0, 0, W, 34);
+      c.fillRect(0, H - 34, W, 34);
+      c.fillStyle = '#1ee3ff';
+      c.fillRect(0, 34, W, 12);
+      c.fillRect(0, H - 46, W, 12);
+      c.font = '250px Bungee, sans-serif';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#f2f2f2';
+      c.textAlign = 'right';
+      c.fillText('ANTHONY', W / 2 - 430, H / 2 + 10, 1500);
+      c.fillStyle = '#ff8a1f';
+      c.textAlign = 'left';
+      c.fillText('BALDOCEDA', W / 2 + 430, H / 2 + 10, 1500);
+      // la cara en un círculo con aro naranja
+      const R = 360;
+      c.fillStyle = '#ff8a1f';
+      c.beginPath();
+      c.arc(W / 2, H / 2, R + 28, 0, Math.PI * 2);
+      c.fill();
+      c.save();
+      c.beginPath();
+      c.arc(W / 2, H / 2, R, 0, Math.PI * 2);
+      c.clip();
+      if (cara) c.drawImage(cara, W / 2 - R, H / 2 - R, R * 2, R * 2);
+      else {
+        c.fillStyle = '#262a33';
+        c.fillRect(W / 2 - R, H / 2 - R, R * 2, R * 2);
+      }
+      c.restore();
+    });
+    const img = new Image();
+    img.onload = () => {
+      cara = img;
+      principal.redibujar();
+    };
+    img.src = caraTifo;
+    // las fuentes pueden cargar después: se vuelve a pintar para que salga en Bungee
+    document.fonts?.ready.then(() => principal.redibujar());
+    enTribuna(principal.tex, 0, -HW - 9, 0, 17, 26, 76, 8.5, 24);
+    enTribuna(principal.tex, 0, HW + 9, Math.PI, 12, 18, 70, 5, 17.5); // y en la tribuna de enfrente
+
+    // tribunas de los arcos: DEGGY gigante
+    const deggy = texturaMosaico(3072, 720, (c) => {
+      c.fillStyle = '#14161a';
+      c.fillRect(0, 0, 3072, 720);
+      c.font = '470px Bungee, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#1ee3ff';
+      c.fillText('DEGGY', 1536 + 22, 380 + 18, 2900);
+      c.fillStyle = '#ff8a1f';
+      c.fillText('DEGGY', 1536, 380, 2900);
+    });
+    document.fonts?.ready.then(() => deggy.redibujar());
+    enTribuna(deggy.tex, -HL - 9, 0, Math.PI / 2, 13, 20, 56, 5, 18);
+    enTribuna(deggy.tex, HL + 9, 0, -Math.PI / 2, 13, 20, 56, 5, 18);
   }
 
   // La tribuna "salta" con el gol.
