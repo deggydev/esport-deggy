@@ -21,7 +21,7 @@ ANIMS = {
     'Kick Soccerball.fbx': 'patada', 'Soccer Penalty Kick.fbx': 'penal', 'Kick Up Soccerball.fbx': 'levantar',
     'Scissor Kick.fbx': 'chalaca',
     'Header.fbx': 'cabezazo', 'Soccer Header.fbx': 'cabezazo_2', 'Header Soccerball.fbx': 'cabezazo_3', 'Header Soccerball1.fbx': 'cabezazo_4',
-    'Goalkeeper Drop Kick.fbx': 'arquero_saque', 'Walking (1).fbx': 'caminar',
+    'Goalkeeper Drop Kick.fbx': 'arquero_saque', 'Walking (1).fbx': 'caminar', 'Jog Backward.fbx': 'trote_atras',
 }
 
 # cortes de la ropa (metros, maniquí de 1,77 m mirando a -Y)

@@ -21,6 +21,7 @@ export interface Pose {
   vel: number; // m/s
   lado: number; // pierna o lado de la estirada (-1 / 1)
   salto: number; // altura del cuerpo
+  atras?: boolean; // se mueve de espaldas a donde mira (trota hacia atrás)
 }
 
 export const poseNueva = (): Pose => ({ estado: POSE.normal, t: 0, fase: 0, vel: 0, lado: 1, salto: 0 });
@@ -371,12 +372,16 @@ interface ClipPose { nombre: string; tiempo: (dur: number) => number; rebote?: b
 const ESPERAS = ['idle', 'idle_2', 'idle_3', 'idle_4', 'listo', 'idle_3', 'idle_2'];
 const PASO_CAMINAR = 1.66; // metros que avanza un ciclo del clip "caminar"
 const VEL_CAMINAR = 2.6; // por debajo de esta velocidad (m/s) camina; por encima corre
+const PASO_ATRAS = 1.83; // metros que retrocede un ciclo del clip "trote_atras"
 function clipDePose(p: Pose, desfase: number): ClipPose | null {
   const ciclo = (dur: number) => ((((p.fase / (Math.PI * 2)) % 1) + 1) % 1) * dur;
   const reloj = (dur: number) => ((performance.now() / 1000 + desfase) % dur);
   // caminar: el pie no patina si el clip avanza lo mismo que el jugador (1,66 m por ciclo; fase = metros × 1,55)
   const paso = (dur: number) => ((((p.fase / 1.55) % PASO_CAMINAR) + PASO_CAMINAR) % PASO_CAMINAR) / PASO_CAMINAR * dur;
-  const mover = (): ClipPose => (p.vel < VEL_CAMINAR && clips.has('caminar') ? { nombre: 'caminar', tiempo: paso } : { nombre: 'correr', tiempo: ciclo });
+  const atras = (dur: number) => ((((p.fase / 1.55) % PASO_ATRAS) + PASO_ATRAS) % PASO_ATRAS) / PASO_ATRAS * dur;
+  const mover = (): ClipPose =>
+    p.atras && clips.has('trote_atras') ? { nombre: 'trote_atras', tiempo: atras }
+    : p.vel < VEL_CAMINAR && clips.has('caminar') ? { nombre: 'caminar', tiempo: paso } : { nombre: 'correr', tiempo: ciclo };
   switch (p.estado) {
     case POSE.normal:
       if (p.vel > 0.35) return mover();

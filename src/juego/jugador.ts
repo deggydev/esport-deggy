@@ -173,6 +173,8 @@ export class Jugador {
     const h = Math.hypot(this.vel.x, this.vel.z);
     p.vel = h;
     p.fase += h * dt * 1.55;
+    // de espaldas: la velocidad va contra el frente (retroceder antes de patear, defensas que reculan)
+    p.atras = h > 0.35 && h < 5 && this.vel.x * Math.sin(this.ang) + this.vel.z * Math.cos(this.ang) < -0.5 * h;
     const nuevo = this.estadoPose();
     if (nuevo !== p.estado) {
       p.estado = nuevo;
