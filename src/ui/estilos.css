@@ -478,3 +478,52 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .intro-empezar .deggy-labs .deggy { color: var(--acento); }
 .intro-empezar .deggy-labs i { font-family: var(--cuerpo); font-style: normal; font-weight: 600; letter-spacing: 0; margin-right: 0.08em; }
 .intro-empezar .creado-por { font: 500 15px var(--cuerpo); letter-spacing: 2px; color: var(--tenue); margin-top: -8px; }
+
+/* ---------- intro v2: logo SVG con golpe, rayos y chispas (colores planos) ---------- */
+.intro-escena { width: min(980px, 88vw); position: relative; z-index: 2; animation: sacudon 0.42s linear 1.45s; }
+.intro-svg { width: 100%; height: auto; overflow: visible; display: block; }
+@keyframes sacudon { 0%,100% { transform: none; } 15% { transform: translate(-14px, 8px); } 30% { transform: translate(12px, -10px); } 45% { transform: translate(-8px, 6px); } 60% { transform: translate(6px, -4px); } 80% { transform: translate(-3px, 2px); } }
+.intro-svg .i-escudo { transform-box: fill-box; transform-origin: center; opacity: 0; animation: aparece .01s linear .45s forwards, golpeE .55s cubic-bezier(.2,1.5,.4,1) 1.45s; }
+.intro-svg .i-escudo .hex { stroke-dasharray: 420; stroke-dashoffset: 420; animation: dibuja .95s cubic-bezier(.6,0,.3,1) .45s forwards; }
+.intro-svg .i-escudo .letra, .intro-svg .i-escudo .parche, .intro-svg .i-escudo .parche2, .intro-svg .i-escudo .franja, .intro-svg .i-escudo .punta { opacity: 0; animation: aparece .01s linear 1.45s forwards; }
+.intro-svg .i-escudo .vel { opacity: 0; transform-box: fill-box; animation: velEntra .35s ease-out 1.55s forwards; }
+@keyframes golpeE { 0% { scale: 1; } 25% { scale: 1.22; } 100% { scale: 1; } }
+@keyframes velEntra { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+.intro-svg .i-deggy, .intro-svg .i-sport { opacity: 0; }
+.intro-svg .i-deggy { animation: deggyEntra .4s cubic-bezier(.15,.9,.25,1) 1.52s forwards; }
+.intro-svg .i-sport { animation: sportEntra .45s cubic-bezier(.15,.9,.25,1) 1.62s forwards; }
+@keyframes deggyEntra { from { opacity: 0; translate: 380px 0; } 60% { opacity: 1; } to { opacity: 1; translate: 0 0; } }
+@keyframes sportEntra { from { opacity: 0; translate: -300px 0; } to { opacity: 1; translate: 0 0; } }
+.intro-svg .sombra { animation: glitch .5s steps(2) 1.9s both; }
+@keyframes glitch { 0% { translate: 18px -6px; } 40% { translate: -10px 4px; } 70% { translate: 6px 0; } 100% { translate: 0 0; } }
+.intro-svg .i-brillo { animation: brillo .7s ease-in-out 2.35s both; }
+@keyframes brillo { from { translate: 150px 0; } to { translate: 980px 0; } }
+.intro-svg .i-barra, .intro-svg .i-barra2 { transform-box: fill-box; transform-origin: left; scale: 0 1; animation: barraEntra .45s cubic-bezier(.7,0,.3,1) 2.05s forwards; }
+.intro-svg .i-barra2 { animation-delay: 2.3s; }
+@keyframes barraEntra { to { scale: 1 1; } }
+.intro-svg .i-lema { opacity: 0; animation: aparece .5s ease 2.55s forwards; }
+.intro-rayo { position: absolute; top: -20%; height: 140%; width: 90px; transform: skewX(-24deg) translateX(-140vw); z-index: 1; }
+.intro-rayo.r1 { background: var(--acento); animation: rayo .75s cubic-bezier(.7,0,.3,1) .1s; }
+.intro-rayo.r2 { background: #1ee3ff; width: 34px; animation: rayo .75s cubic-bezier(.7,0,.3,1) .22s; }
+.intro-rayo.r3 { background: var(--acento); width: 380px; opacity: .14; animation: rayoQuieto 3.2s ease-out 1.45s forwards; }
+@keyframes rayo { from { transform: skewX(-24deg) translateX(-20vw); } to { transform: skewX(-24deg) translateX(120vw); } }
+@keyframes rayoQuieto { from { transform: skewX(-24deg) translateX(-10vw); } to { transform: skewX(-24deg) translateX(70vw); } }
+.intro-chispas { position: absolute; left: 50%; top: 50%; z-index: 1; }
+.intro-chispas i { position: absolute; width: 10px; height: 4px; opacity: 0; animation: chispa .9s cubic-bezier(.1,.8,.3,1) forwards; }
+@keyframes chispa { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(260deg); } }
+
+/* la pelota: entra pateada en curva girando y se clava en la D del escudo (1.45 s = el golpe) */
+.intro-svg .i-pelota { opacity: 0; animation: pelotaVuela .9s linear .55s both; }
+.intro-svg .i-gira { transform-box: fill-box; transform-origin: center; animation: pelotaGira .9s linear .55s both; }
+@keyframes pelotaVuela {
+  0% { opacity: 1; translate: -620px 260px; scale: 3.2; }
+  20% { translate: -470px 20px; scale: 2.6; }
+  40% { translate: -330px -110px; scale: 2.0; }
+  60% { translate: -200px -140px; scale: 1.55; }
+  80% { translate: -85px -80px; scale: 1.15; }
+  97% { opacity: 1; translate: 0 0; scale: 0.9; }
+  100% { opacity: 0; translate: 0 0; scale: 0.6; }
+}
+@keyframes pelotaGira { from { rotate: 0deg; } to { rotate: 900deg; } }
+.intro-svg .i-onda { opacity: 0; transform-box: fill-box; transform-origin: center; animation: onda .6s ease-out 1.45s; }
+@keyframes onda { 0% { opacity: 1; scale: 0.6; stroke-width: 10; } 100% { opacity: 0; scale: 3.2; stroke-width: 1; } }
