@@ -34,7 +34,8 @@ export function ponerFavicon() {
 export function introMarca(alTerminar: () => void): (dt: number) => void {
   const raiz = h('div', { class: 'intro-marca' });
   const empezar = h('div', { class: 'intro-empezar' },
-    h('div', { class: 'deggy-labs' }, 'DEGGY LABS'),
+    h('div', { class: 'deggy-labs' }, h('span', { class: 'sport' }, h('i', {}, 'e'), 'SPORT'), ' ', h('span', { class: 'deggy' }, 'DEGGY')),
+    h('div', { class: 'creado-por' }, 'Una app creada por Deggy Labs'),
     h('div', { class: 'parpadea' }, 'PRESIONA ENTER O HAZ CLIC'),
   );
   raiz.append(empezar);
@@ -75,7 +76,7 @@ export function introMarca(alTerminar: () => void): (dt: number) => void {
       em,
       h('div', { class: 'intro-titulo' }, h('span', { class: 'sport' }, h('i', {}, 'e'), 'SPORT'), h('span', { class: 'deggy' }, 'DEGGY')),
       h('div', { class: 'intro-lema' }, 'SE VIVE EN LA CANCHA'),
-      h('div', { class: 'intro-pie' }, 'UN JUEGO DE DEGGY LABS'),
+      h('div', { class: 'intro-pie' }, 'UNA APP CREADA POR DEGGY LABS'),
       h('div', { class: 'destello' }),
     );
     raiz.classList.add('animando');

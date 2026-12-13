@@ -473,3 +473,8 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .capa-oscura .panel { max-height: calc(100vh - 48px); overflow-y: auto; }
 /* en la pausa solo se resalta el botón con foco (el primario no se confunde con la selección) */
 .capa-oscura .panel .btn.primario:not(.foco) { background: var(--panel2); color: var(--texto); border-color: var(--borde); box-shadow: inset 4px 0 0 var(--acento); }
+/* pantalla de inicio: el nombre del juego y debajo quién lo hizo */
+.intro-empezar .deggy-labs { font-size: 44px; letter-spacing: 8px; color: var(--texto); }
+.intro-empezar .deggy-labs .deggy { color: var(--acento); }
+.intro-empezar .deggy-labs i { font-family: var(--cuerpo); font-style: normal; font-weight: 600; letter-spacing: 0; margin-right: 0.08em; }
+.intro-empezar .creado-por { font: 500 15px var(--cuerpo); letter-spacing: 2px; color: var(--tenue); margin-top: -8px; }
