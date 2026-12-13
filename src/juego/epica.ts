@@ -25,7 +25,7 @@ const AZUL: Uniforme = { camiseta: 0x1f47c8, detalle: 0xffffff, short: 0xffffff,
 const AMARILLO: Uniforme = { camiseta: 0xf5d10a, detalle: 0x1b8a3a, short: 0x1f47c8, medias: 0xffffff, numero: 0x1f47c8 };
 const ARQUERO: Uniforme = { camiseta: 0x6b7280, detalle: 0x111111, short: 0x22252b, medias: 0x6b7280, numero: 0xffffff };
 const ARBITRO: Uniforme = { camiseta: 0xc8202f, detalle: 0x111111, short: 0x111111, medias: 0x111111, numero: 0xffffff };
-const BANCA: Uniforme = { camiseta: 0xf2f2f2, detalle: 0x1f47c8, short: 0x1f47c8, medias: 0x1f47c8, numero: 0x1f47c8 };
+const BANCA: Uniforme = { ...AMARILLO }; // los suplentes del campeón, también de amarillo
 
 // El 10: rulos con colita, cara alargada, barba de tres días.
 const AP_DIEZ: Apariencia = {
@@ -62,6 +62,7 @@ export class RepeticionEpica {
   private corredores: Actor[] = [];
   private tristes: Actor[] = [];
   private banca: Actor[] = [];
+  private bancaAzul: Actor[] = [];
   private capaUi: HTMLElement;
   private zocalo: HTMLElement;
   private etiqueta: HTMLElement;
@@ -97,7 +98,7 @@ export class RepeticionEpica {
     for (let i = 0; i < 9; i++) {
       const salida = V(-2 + r() * 10, 0, -7 + (i / 8) * 14 + (r() - 0.5) * 2);
       this.salidas.push(salida);
-      this.destinos.push(V(HL - 4.5 - r() * 3, 0, -2 + (r() - 0.5) * 5));
+      this.destinos.push(V(HL - 4.5 - r() * 3, 0, 1.5 + (r() - 0.5) * 5));
       const a = this.actor(ap(), AMARILLO, [2, 3, 4, 5, 6, 8, 9, 11, 7][i], '', salida.clone());
       a.m.raiz.visible = false;
       this.corredores.push(a);
@@ -113,6 +114,11 @@ export class RepeticionEpica {
       const a = this.actor(ap(), BANCA, 12 + i, '', V(-18 + i * 1.6, 0, HW + 2.6 + (i % 2) * 0.7));
       a.rot = Math.PI;
       this.banca.push(a);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = this.actor(ap(), AZUL, [14, 15, 18][i], '', V(-8.8 + i * 1.3, 0, HW + 1.4 + i * 0.4));
+      a.rot = Math.PI + 0.5;
+      this.bancaAzul.push(a);
     }
 
     // capa de la tele: etiqueta arriba, zócalo abajo y ayuda
@@ -201,7 +207,8 @@ export class RepeticionEpica {
       a.rot = -Math.PI / 2;
     } else if (ts < T_FESTEJO) {
       const q = clamp01((ts - T_SALE) / 0.45);
-      a.pos.set(HL - 0.35 - q * 0.3, 0, -2.0 * suave(q));
+      // se tira a su izquierda (z+): el mismo lado al que se inclina el cuerpo con lado = 1
+      a.pos.set(HL - 0.35 - q * 0.25, 0, 1.9 * suave(q));
       a.pose.estado = POSE.estirada;
       a.pose.lado = 1;
       a.pose.t = ts - T_SALE;
@@ -210,7 +217,7 @@ export class RepeticionEpica {
       a.pose.vel = 0;
       a.rot = -Math.PI / 2;
     } else {
-      a.pos.set(HL - 3, 0, -2);
+      a.pos.set(HL - 3, 0, 1.5);
       a.pose.salto = 0;
       quieto(a, POSE.celebra);
       a.pose.t = ts - T_FESTEJO;
@@ -245,6 +252,7 @@ export class RepeticionEpica {
       } else {
         quieto(c, i === 3 ? POSE.rodillas : i % 2 ? POSE.celebra : POSE.cielo);
         c.pose.t += dt;
+        c.pose.salto = i === 3 ? 0 : Math.abs(Math.sin(c.pose.t * 6 + i)) * 0.32; // saltan de alegría
       }
     });
     this.tristes.forEach((c, i) => {
@@ -255,9 +263,12 @@ export class RepeticionEpica {
     this.banca.forEach((c, i) => {
       quieto(c, ts > T_FESTEJO ? (i % 3 === 0 ? POSE.cielo : POSE.celebra) : POSE.normal);
       c.pose.t = ts - T_FESTEJO + i * 0.15;
+      c.pose.salto = ts > T_FESTEJO ? Math.abs(Math.sin(c.pose.t * 6.5)) * 0.38 : 0;
     });
+    // los de azul en la banca: de pie, cabizbajos
+    this.bancaAzul.forEach((c) => quieto(c, POSE.triste));
 
-    for (const x of [d, a, this.arbitro, this.linea, ...this.corredores, ...this.tristes, ...this.banca]) {
+    for (const x of [d, a, this.arbitro, this.linea, ...this.corredores, ...this.tristes, ...this.banca, ...this.bancaAzul]) {
       x.m.raiz.position.copy(x.pos);
       x.m.raiz.rotation.y = x.rot;
       x.m.posar(x.pose, dt);
@@ -306,8 +317,8 @@ export class RepeticionEpica {
         break;
       }
       default: // la banca saltando
-        pos = V(-14, 1.7, HW - 6.5 + u * 0.2);
-        mira = V(-14, 1.5, HW + 3);
+        pos = V(-12.5, 1.7, HW - 7 + u * 0.2);
+        mira = V(-12.5, 1.5, HW + 3);
         fov = 44;
     }
     c.position.copy(pos);
