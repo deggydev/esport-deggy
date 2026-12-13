@@ -367,13 +367,13 @@ function buscarHueso(raiz: THREE.Object3D, n: NombreHueso): THREE.Bone | undefin
 }
 
 // Qué clip de Mixamo usa cada estado (los demás estados siguen con las poses hechas a mano)
-interface ClipPose { nombre: string; tiempo: (dur: number) => number; rebote?: boolean }
+interface ClipPose { nombre: string; tiempo: (dur: number) => number }
 // esperas distintas: cada jugador arranca con una y la va cambiando (así la fila no se ve copiada)
-const ESPERAS = ['idle', 'idle_2', 'idle_3', 'idle_4', 'listo', 'idle_3', 'idle_2'];
+const ESPERAS = ['idle', 'idle_2', 'gesto', 'idle_3', 'idle_4', 'feliz', 'listo', 'idle_3', 'gesto_2', 'idle_2'];
 const PASO_CAMINAR = 1.66; // metros que avanza un ciclo del clip "caminar"
 const VEL_CAMINAR = 2.6; // por debajo de esta velocidad (m/s) camina; por encima corre
 const PASO_ATRAS = 1.83; // metros que retrocede un ciclo del clip "trote_atras"
-function clipDePose(p: Pose, desfase: number): ClipPose | null {
+function clipDePose(p: Pose, desfase: number, forzado: { nombre: string; desde: number } | null): ClipPose | null {
   const ciclo = (dur: number) => ((((p.fase / (Math.PI * 2)) % 1) + 1) % 1) * dur;
   const reloj = (dur: number) => ((performance.now() / 1000 + desfase) % dur);
   // caminar: el pie no patina si el clip avanza lo mismo que el jugador (1,66 m por ciclo; fase = metros × 1,55)
@@ -385,12 +385,15 @@ function clipDePose(p: Pose, desfase: number): ClipPose | null {
   switch (p.estado) {
     case POSE.normal:
       if (p.vel > 0.35) return mover();
+      if (forzado && clips.has(forzado.nombre)) return { nombre: forzado.nombre, tiempo: (dur) => ((performance.now() / 1000 - forzado.desde) % dur) };
       {
         const lista = ESPERAS.filter((n) => clips.has(n));
         if (!lista.length) return null;
         const k = Math.floor(desfase * 7) + Math.floor((performance.now() / 1000 + desfase) / 13);
         // uno de cada cinco da saltitos para entrar en calor
-        return { nombre: lista[k % lista.length], tiempo: reloj, rebote: Math.floor(desfase * 3) % 5 === 0 };
+        // uno de cada cinco da saltitos para entrar en calor (el clip "saltito", sin la cuerda)
+        if (Math.floor(desfase * 3) % 5 === 0 && clips.has('saltito')) return { nombre: 'saltito', tiempo: reloj };
+        return { nombre: lista[k % lista.length], tiempo: reloj };
       }
     case POSE.listo:
       return p.vel > 1.5 ? mover() : { nombre: 'listo', tiempo: reloj };
@@ -946,6 +949,13 @@ export class Modelo3D {
 
   // Fila de presentación (true) o juego normal (false). En la fila cada uno toma una postura formal distinta.
   concentrado = false; // el que va a patear: quieto y serio, sin saltitos ni estiramientos
+  private forzado: { nombre: string; desde: number } | null = null;
+
+  // Clip de espera elegido por el juego (saltito antes de patear, festejo...); null vuelve a lo normal.
+  clipEspera(nombre: string | null) {
+    if (nombre === (this.forzado?.nombre ?? null)) return;
+    this.forzado = nombre ? { nombre, desde: performance.now() / 1000 } : null;
+  }
 
   paradoFormal(activo: boolean, indice = 0) {
     this.formal = activo;
@@ -1267,7 +1277,7 @@ export class Modelo3D {
     m[4] += mirarX;
     const h = this.huesos;
     // con Mixamo: correr, esperar, patear y cabecear salen de los clips; lo demás, de las poses a mano
-    const c = h && this.mixer ? clipDePose(p, this.desfase) : null;
+    const c = h && this.mixer ? clipDePose(p, this.desfase, this.forzado) : null;
     const accion = c ? this.accion(c.nombre) : null;
     const modo = accion ? c!.nombre : 'manual';
     if (modo !== this.modo) {
@@ -1325,7 +1335,7 @@ export class Modelo3D {
     this.rL.rotation.x = a[14];
     this.mR.rotation.set(a[15], 0, a[16]);
     this.rR.rotation.x = a[17];
-    this.cuerpo.position.y = p.salto + (c?.rebote && accion ? Math.abs(Math.sin((performance.now() / 1000 + this.desfase) * 5.5)) * 0.09 : 0);
+    this.cuerpo.position.y = p.salto;
     const ss = 1.1 - Math.min(0.5, p.salto * 0.4);
     this.sombra.scale.set(ss, ss, 1);
   }

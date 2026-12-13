@@ -60,7 +60,10 @@ export class BalonParado {
     p.objetivoPase = null;
     this.metas.clear();
     this.carrera = null;
-    for (const j of p.campo) j.modelo.concentrado = false;
+    for (const j of p.campo) {
+      j.modelo.concentrado = false;
+      j.modelo.clipEspera(null);
+    }
     this.barrera = [];
     for (const j of p.campo) {
       j.cambiar('libre');
@@ -438,6 +441,7 @@ export class BalonParado {
     e.modelo.concentrado = true;
     p.camaras.aplicar(dt);
     if (this.carrera) return this.correrAPatear(dt);
+    e.modelo.clipEspera('idle'); // mientras apunta: tranquilo
     e.vel.set(0, 0, 0);
     e.ang = Math.atan2(gx - e.pos.x, -e.pos.z * 0.2 - e.pos.z * 0);
 
@@ -527,6 +531,7 @@ export class BalonParado {
     // toma más abierta, desde atrás y al otro costado, para ver la carrera completa y el arco
     this.p.camaras.cortar(new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, -(largo + 7.5)).addScaledVector(derecha, -lado * 3.2).setY(3.4), new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, 5).setY(1.1), 48);
     if (e.estado !== 'libre') e.cambiar('libre');
+    if (this.eq === 0 || this.p.demo) this.p.hud.ayuda(null);
   }
 
   private correrAPatear(dt: number) {
@@ -538,6 +543,7 @@ export class BalonParado {
     e.cdToque = 1; // que no "recoja" la pelota al llegar: la patea
     if (this.etapa === 'elegir' || (this.especial === 'penal' && this.eq === 1 && !p.demo)) this.leerLadoArquero('¡ya viene!');
     if (c.fase === 'atras') {
+      e.modelo.clipEspera(null);
       const dx = c.desde.x - e.pos.x;
       const dz = c.desde.z - e.pos.z;
       const dd = Math.hypot(dx, dz);
@@ -548,8 +554,10 @@ export class BalonParado {
       }
     } else if (c.fase === 'espera') {
       e.mover(0, 0, 0, dt, b);
+      e.modelo.clipEspera('saltito'); // saltitos en el sitio antes de arrancar
       e.ang += clamp(anguloDif(e.ang, Math.atan2(b.x - e.pos.x, b.z - e.pos.z)), -6 * dt, 6 * dt);
-      if (c.t > 0.75) {
+      if (c.t > 1.4) {
+        e.modelo.clipEspera(null);
         c.fase = 'corre';
         c.t = 0;
         audio.grito(0.5, 1.5);

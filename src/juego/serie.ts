@@ -113,6 +113,8 @@ export class Serie {
       audio.grito(1.1, 4);
       p.estadio.festejo(3);
       if (pateador) pateador.cambiar('celebra');
+      // los compañeros que esperan en la mitad saltan de alegría
+      for (const j of p.equipos[eq].jugadores) if (j !== pateador && !j.arquero) j.modelo.clipEspera('salto');
       p.hud.aviso('¡GOL!', nombre, 'gol');
       narrador.decirTexto(this.tipo === 'penales' ? `¡Adentro! No falla ${nombre}.` : `¡Golazo de tiro libre! La clavó ${nombre}.`, 4);
     } else if (como === 'atajada') {

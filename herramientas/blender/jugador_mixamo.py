@@ -22,6 +22,8 @@ ANIMS = {
     'Scissor Kick.fbx': 'chalaca',
     'Header.fbx': 'cabezazo', 'Soccer Header.fbx': 'cabezazo_2', 'Header Soccerball.fbx': 'cabezazo_3', 'Header Soccerball1.fbx': 'cabezazo_4',
     'Goalkeeper Drop Kick.fbx': 'arquero_saque', 'Walking (1).fbx': 'caminar', 'Jog Backward.fbx': 'trote_atras',
+    'Jumping Rope.fbx': 'saltito', 'Jumping.fbx': 'salto', 'Happy.fbx': 'feliz',
+    'Happy Hand Gesture.fbx': 'gesto', 'Happy Hand Gesture2.fbx': 'gesto_2',
 }
 
 # cortes de la ropa (metros, maniquí de 1,77 m mirando a -Y)
@@ -330,10 +332,37 @@ def animaciones(arm):
                 print('slot', nombre, e)
         pista.mute = True
         hechas.append((nombre, int(acc.frame_range[1] - acc.frame_range[0]), round(avance, 2)))
+    brazos_quietos(arm, 'saltito', 'idle')
     ad.action = None
     for h in hechas:
         print('anim', h)
     return hechas
+
+
+# "Jumping Rope" sin la cuerda: se quedan los saltitos de las piernas y los brazos toman la postura de "idle"
+def brazos_quietos(arm, destino, origen):
+    a = bpy.data.actions.get(destino)
+    b = bpy.data.actions.get(origen)
+    if not a or not b:
+        return
+    fuente = {(fc.data_path, fc.array_index): fc for fc in curvas(b)}
+    f0 = b.frame_range[0]
+    n = 0
+    for fc in curvas(a):
+        hueso = fc.data_path.split('"')[1] if '"' in fc.data_path else ''
+        if not any(x in hueso for x in ('Shoulder', 'Arm', 'Hand')):
+            continue
+        src = fuente.get((fc.data_path, fc.array_index))
+        if not src:
+            continue
+        v = src.evaluate(f0)
+        for k in fc.keyframe_points:
+            k.co.y = v
+            k.handle_left.y = v
+            k.handle_right.y = v
+        fc.update()
+        n += 1
+    print('brazos quietos', destino, n, 'curvas')
 
 
 # ---------------------------------------------------------------- exportar
