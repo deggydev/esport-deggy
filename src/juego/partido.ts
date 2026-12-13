@@ -274,10 +274,12 @@ export class Partido {
     switch (this.fase) {
       case 'cinematica':
         this.cinematica.actualizar(dt);
+        this.separar(0.55);
         break;
       case 'juego':
         if (this.serie) {
           this.serie.vigilar(dt);
+          this.separar();
           break;
         }
         this.reloj += dt * this.escalaReloj;
@@ -290,10 +292,12 @@ export class Partido {
         break;
       case 'especial':
         this.parado.actualizarEspecial(dt);
+        this.separar(0.55);
         this.simularFisica(dt);
         break;
       case 'gol':
         this.celebrar(dt);
+        for (let it = 0; it < 4; it++) this.separar(0.62); // en el abrazo se juntan, pero no se atraviesan (varias pasadas: llegan muchos al mismo punto)
         this.simularFisica(dt);
         if (this.tFase > 6.2) {
           this.fase = 'transicion';
@@ -615,8 +619,10 @@ export class Partido {
   }
 
   // Separa a los jugadores que se pisan.
-  private separar() {
+  // Nadie se mete dentro de otro: se empujan hasta quedar a la distancia de un cuerpo (también el árbitro).
+  private separar(min = 0.6) {
     const c = this.campo;
+    const m2 = min * min;
     for (let i = 0; i < c.length; i++) {
       const a = c[i];
       if (a.expulsado) continue;
@@ -626,14 +632,22 @@ export class Partido {
         const dx = b.pos.x - a.pos.x;
         const dz = b.pos.z - a.pos.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 < 0.36 && d2 > 1e-6) {
+        if (d2 < m2 && d2 > 1e-6) {
           const d = Math.sqrt(d2);
-          const em = (0.6 - d) / 2;
+          const em = (min - d) / 2;
           a.pos.x -= (dx / d) * em;
           a.pos.z -= (dz / d) * em;
           b.pos.x += (dx / d) * em;
           b.pos.z += (dz / d) * em;
         }
+      }
+      // el árbitro se hace a un lado (no empuja a los jugadores)
+      const r = this.arbitro;
+      const rx = r.pos.x - a.pos.x, rz = r.pos.z - a.pos.z, r2 = rx * rx + rz * rz;
+      if (r2 < m2 && r2 > 1e-6) {
+        const d = Math.sqrt(r2);
+        r.pos.x += (rx / d) * (min - d);
+        r.pos.z += (rz / d) * (min - d);
       }
     }
   }
