@@ -1,5 +1,6 @@
 import { h, icono, boton, capa, limpiarCapa, escudo, hexCss } from './dom';
 import { FORMACIONES, equipoPorId, equiposDeLiga } from '../datos/equipos';
+import { VERSION, VERSION_LARGA } from '../version';
 import type { DatosJugador, Dificultad, Equipo } from '../datos/tipos';
 import { datos, guardar } from '../nucleo/guardado';
 import { LIGAS, ligaPorId, svgLiga } from '../datos/ligas';
@@ -164,7 +165,7 @@ export function pantallaMenu(app: App) {
     { texto: 'Modos de juego', icono: 'modos', titulo: 'MODOS DE JUEGO', detalle: 'Todos los modos en un solo lugar: los que ya están y los que vienen.', ir: () => app.irA('modos') },
     { texto: 'Crear jugador', icono: 'crear', titulo: 'CREA TU JUGADOR', detalle: 'Tu cara, tu pelo, tu número y tu apellido en la camiseta. Luego lo metes a tu equipo.', ir: () => app.irA('creador') },
     { texto: 'Cómo jugar', icono: 'libro', titulo: 'CÓMO JUGAR', detalle: 'Todas las teclas: pases, tiros, fintas, barridas, penales y cámaras.', ir: () => app.irA('controles') },
-    { texto: 'Novedades', icono: 'novedades', titulo: 'NOVEDADES', detalle: 'Lo nuevo de esta versión de eSport Deggy.', etiqueta: 'v0.4', ir: () => app.irA('novedades') },
+    { texto: 'Novedades', icono: 'novedades', titulo: 'NOVEDADES', detalle: 'Lo nuevo de esta versión de eSport Deggy.', etiqueta: VERSION, ir: () => app.irA('novedades') },
     { texto: 'Ajustes', icono: 'ajustes', titulo: 'AJUSTES', detalle: 'Volumen, música, narrador, subtítulos y calidad gráfica.', ir: () => app.irA('ajustes') },
     { texto: 'Acerca de', icono: 'info', titulo: 'ACERCA DE', detalle: 'Quién hizo el juego y con qué.', ir: () => app.irA('acerca') },
   ];
@@ -192,7 +193,7 @@ export function pantallaMenu(app: App) {
     fondoEnergia('var(--liga)'),
     h('div', { class: 'columna-hub' }, logoSportDeggy(70), cambiarLiga, lista),
     detalle,
-    h('div', { class: 'pie' }, creado ? `Tu jugador: ${creado.nombre} ${creado.apellido} (#${creado.numero}) · ` : '', 'eSport Deggy · un juego de Deggy Labs · v0.4'),
+    h('div', { class: 'pie' }, creado ? `Tu jugador: ${creado.nombre} ${creado.apellido} (#${creado.numero}) · ` : '', `eSport Deggy · un juego de Deggy Labs · ${VERSION_LARGA}`),
     ayudaTeclas(),
   );
   capa().append(m);
@@ -667,7 +668,17 @@ export function pantallaNovedades(app: App) {
   const m = h('div', { class: 'menu' });
   const nota = (ver: string, titulo: string, items: string[]) =>
     h('div', { class: 'panel nota-version navegable' }, h('div', { class: 'ver' }, ver), h('h2', {}, titulo), h('ul', {}, ...items.map((x) => h('li', {}, x))));
-  const primera = nota('v0.4', 'Más fútbol, más energía', [
+  const primera = nota('v0.5', 'Penales, tiros libres y Penal Estelar', [
+    'Modos Tanda de penales, Tiros libres y Penal Estelar con panel de estadísticas y video para compartir.',
+    'El pateador retrocede, se acomoda, da saltitos y corre antes de patear.',
+    'Puntero y barra de precisión nuevos.',
+    'Pelota distinta en cada partido, más lluvia y nieve.',
+    'Auspiciadores en cada parada del partido, también en la voz del narrador.',
+    'Hinchada grabada en un estadio de verdad.',
+    'Árbitro más real al lanzar la moneda y mirar su reloj.',
+  ]);
+  primera.dataset.inicial = '';
+  const v04 = nota('v0.4', 'Más fútbol, más energía', [
     'Nuevo carrusel para elegir la liga al entrar.',
     'Modo Mi Pichanga 2026: torneo todos contra todos con tabla de posiciones.',
     'Partido rápido de local o de visitante.',
@@ -675,12 +686,12 @@ export function pantallaNovedades(app: App) {
     'La previa ahora muestra a la hinchada con banderas.',
     'Música épica de estadio.',
   ]);
-  primera.dataset.inicial = '';
   m.append(
     fondoEnergia(),
     cabecera('NOVEDADES', 'Lo último de eSport Deggy', () => app.irA('menu')),
     h('div', { class: 'novedades' },
       primera,
+      v04,
       nota('v0.3', 'Nace eSport Deggy', ['Nuevo nombre, logo e intro de la marca.', 'Menús que se manejan solo con el teclado.', '30 equipos en 5 ligas.', 'Clima automático: lluvia, tormenta, nieve y noche.', 'Seis celebraciones de gol.']),
       nota('v0.2', 'Jugadores de verdad', ['Jugadores modelados en Blender con ropa que se arruga.', 'Creador de jugador con tu cara.', 'Narrador con subtítulos.']),
     ),
