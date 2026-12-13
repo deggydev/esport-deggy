@@ -940,6 +940,8 @@ export class Modelo3D {
   }
 
   // Fila de presentación (true) o juego normal (false). En la fila cada uno toma una postura formal distinta.
+  concentrado = false; // el que va a patear: quieto y serio, sin saltitos ni estiramientos
+
   paradoFormal(activo: boolean, indice = 0) {
     this.formal = activo;
     if (activo) {
@@ -967,7 +969,7 @@ export class Modelo3D {
     }
     // recién parado: solo los estilos "activos"; los de descanso esperan un rato
     const min = ESTILOS_PARADO.find(([e]) => e === this.estiloParado)?.[2] ?? 0;
-    const est = this.tQuieto < min && !this.formal ? PARADO.rebote : this.estiloParado;
+    const est = this.concentrado ? PARADO.relajado : this.tQuieto < min && !this.formal ? PARADO.rebote : this.estiloParado;
     const f = this.faseParado;
     const L = this.ladoParado;
     // base: respira, el peso cae un poco en una pierna y mira alrededor

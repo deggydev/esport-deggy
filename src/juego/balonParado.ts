@@ -8,7 +8,7 @@ import { tecla, raton } from '../nucleo/entrada';
 import { motor } from '../nucleo/motor';
 import { narrador } from './narrador';
 import { audio } from '../nucleo/audio';
-import { clamp, azar, prob, dist2, elegir, gauss } from '../nucleo/util';
+import { clamp, azar, prob, dist2, elegir, gauss, anguloDif } from '../nucleo/util';
 import { HL, HW, ARCO_MEDIO, ARCO_ALTO, CIRCULO, PUNTO_PENAL, AREA_FONDO, RADIO_PELOTA as R, direccion, arcoRivalX } from './cancha';
 
 type Especial = 'penal' | 'libre';
@@ -33,6 +33,7 @@ export class BalonParado {
   // penal / tiro libre directo
   especial: Especial = 'penal';
   etapa: Etapa = 'prep';
+  private carrera: { obj: THREE.Vector3; err: number; fase: 'atras' | 'espera' | 'corre'; t: number; desde: THREE.Vector3 } | null = null;
   private te = 0;
   objetivo = new THREE.Vector3(0, 1.2, 0); // en el arco (x = línea, y, z)
   private ratonPrevio = { x: -1, y: -1 };
@@ -58,6 +59,8 @@ export class BalonParado {
     p.carga = 0;
     p.objetivoPase = null;
     this.metas.clear();
+    this.carrera = null;
+    for (const j of p.campo) j.modelo.concentrado = false;
     this.barrera = [];
     for (const j of p.campo) {
       j.cambiar('libre');
@@ -432,9 +435,11 @@ export class BalonParado {
     const gx = arcoRivalX(this.eq);
     const usuarioPatea = this.eq === 0 && !p.demo;
     for (const j of p.campo) if (j !== e && j.libre) j.mover(0, 0, 0, dt, p.pelota.pos);
+    e.modelo.concentrado = true;
+    p.camaras.aplicar(dt);
+    if (this.carrera) return this.correrAPatear(dt);
     e.vel.set(0, 0, 0);
     e.ang = Math.atan2(gx - e.pos.x, -e.pos.z * 0.2 - e.pos.z * 0);
-    p.camaras.aplicar(dt);
 
     if (this.etapa === 'prep') {
       if (this.te > 1.6) {
@@ -488,21 +493,80 @@ export class BalonParado {
         p.hud.barra(false, 0, 0, 0);
         p.hud.reticula(0, 0, false, false);
         p.hud.calificar(q < this.ancho / 2 ? 'PERFECTO' : q < this.ancho / 2 + 0.09 ? 'BIEN' : 'MAL');
-        this.patear(this.objetivo.clone(), err);
+        this.empezarCarrera(this.objetivo.clone(), err);
       }
       return;
     }
     if (this.etapa === 'elegir') {
-      // el usuario es el arquero: elige lado
-      const ej = p.camaras.ejes();
-      if (tecla.abajo('ArrowLeft')) this.eligeLado = Math.sign(-ej.derecha.z) || -1;
-      if (tecla.abajo('ArrowRight')) this.eligeLado = Math.sign(ej.derecha.z) || 1;
-      if (tecla.abajo('ArrowUp')) this.eligeLado = 0;
-      p.hud.ayuda(`ATAJA: elige lado con las flechas · ${this.eligeLado === 0 ? 'CENTRO' : 'LADO ELEGIDO'} · remata en ${Math.max(0, 2.6 - this.te).toFixed(1)} s`);
+      this.leerLadoArquero(`remata en ${Math.max(0, 2.6 - this.te).toFixed(1)} s`);
       if (this.te > 2.6) this.patearIA();
       return;
     }
     if (this.etapa === 'listo' && this.te > 1.2) this.patearIA();
+  }
+
+  // el usuario es el arquero: elige lado (también mientras el rival toma carrera)
+  private leerLadoArquero(cuando: string) {
+    const ej = this.p.camaras.ejes();
+    if (tecla.abajo('ArrowLeft')) this.eligeLado = Math.sign(-ej.derecha.z) || -1;
+    if (tecla.abajo('ArrowRight')) this.eligeLado = Math.sign(ej.derecha.z) || 1;
+    if (tecla.abajo('ArrowUp')) this.eligeLado = 0;
+    this.p.hud.ayuda(`ATAJA: elige lado con las flechas · ${this.eligeLado === 0 ? 'CENTRO' : 'LADO ELEGIDO'} · ${cuando}`);
+  }
+
+  // Antes del remate: retrocede mirando la pelota, se acomoda a un costado, respira y arranca a correr.
+  private empezarCarrera(obj: THREE.Vector3, err: number) {
+    const e = this.ejecutor!;
+    const b = this.p.pelota.pos;
+    const d = new THREE.Vector3(obj.x - b.x, 0, obj.z - b.z).normalize();
+    const derecha = new THREE.Vector3(-d.z, 0, d.x);
+    const lado = e.d.pie === 'izq' ? 1 : -1; // el diestro llega desde su izquierda
+    const largo = this.especial === 'penal' ? 3.6 : 4.4;
+    const desde = new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, -largo).addScaledVector(derecha, lado * 1.5);
+    this.carrera = { obj, err, fase: 'atras', t: 0, desde };
+    // toma más abierta, desde atrás y al otro costado, para ver la carrera completa y el arco
+    this.p.camaras.cortar(new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, -(largo + 7.5)).addScaledVector(derecha, -lado * 3.2).setY(3.4), new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, 5).setY(1.1), 48);
+    if (e.estado !== 'libre') e.cambiar('libre');
+  }
+
+  private correrAPatear(dt: number) {
+    const p = this.p;
+    const c = this.carrera!;
+    const e = this.ejecutor!;
+    const b = p.pelota.pos;
+    c.t += dt;
+    e.cdToque = 1; // que no "recoja" la pelota al llegar: la patea
+    if (this.etapa === 'elegir' || (this.especial === 'penal' && this.eq === 1 && !p.demo)) this.leerLadoArquero('¡ya viene!');
+    if (c.fase === 'atras') {
+      const dx = c.desde.x - e.pos.x;
+      const dz = c.desde.z - e.pos.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 0.2 && c.t < 2.4) e.mover(dx / dd, dz / dd, Math.min(2.3, dd * 2.5), dt, b);
+      else {
+        c.fase = 'espera';
+        c.t = 0;
+      }
+    } else if (c.fase === 'espera') {
+      e.mover(0, 0, 0, dt, b);
+      e.ang += clamp(anguloDif(e.ang, Math.atan2(b.x - e.pos.x, b.z - e.pos.z)), -6 * dt, 6 * dt);
+      if (c.t > 0.75) {
+        c.fase = 'corre';
+        c.t = 0;
+        audio.grito(0.5, 1.5);
+      }
+    } else {
+      // corre hacia la pelota y le pega al llegar
+      const dx = b.x - e.pos.x;
+      const dz = b.z - e.pos.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd < 0.7 || c.t > 2.2) {
+        e.modelo.concentrado = false;
+        this.carrera = null;
+        this.patear(c.obj, c.err);
+        return;
+      }
+      e.mover(dx / dd, dz / dd, Math.min(6.2, 3.2 + c.t * 6), dt, b);
+    }
   }
 
   private mostrarReticula(fija: boolean) {
@@ -525,7 +589,7 @@ export class BalonParado {
       z = -Math.sign(p.pelota.pos.z || 1) * azar(1.5, ARCO_MEDIO - 0.4);
       y = azar(1.2, 2.1);
     }
-    this.patear(new THREE.Vector3(gx, y, z), err);
+    this.empezarCarrera(new THREE.Vector3(gx, y, z), err);
   }
 
   private patear(obj: THREE.Vector3, err: number) {
