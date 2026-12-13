@@ -5,6 +5,7 @@ import { Jugador, type TipoLujo } from './jugador';
 import { Pelota, predecir, resolverGlobo, resolverTiro, PASOS_PRED, DT_PRED } from './fisica';
 import { Estadio } from '../mundo/estadio';
 import { ClimaVivo } from '../mundo/clima';
+import { elegirPelota } from '../mundo/pelotas';
 import { Camaras } from './camaras';
 import { Repeticion } from './repeticion';
 import { narrador } from './narrador';
@@ -101,6 +102,7 @@ export class Partido {
   carga = 0; // potencia del remate (R mantenida)
   terminado = false;
   serie: Serie | null = null;
+  nombrePelota = '';
   // datos del último remate de penal o tiro libre (para el panel de estadísticas)
   ultimoRemate: { vel: number; obj: THREE.Vector3; calif: string; ladoArq: number; salvo: boolean } | null = null;
   alCarrera: (() => void) | null = null; // avisa cuando el pateador empieza a tomar carrera
@@ -137,6 +139,10 @@ export class Partido {
     this.clima = new ClimaVivo(this.escena, cfg.clima, this.sede.liga);
     this.estadio.noche(this.clima.esNoche);
     this.clima.alCambiar = (c, antes) => this.alCambiarClima(c, antes);
+    // una pelota distinta en cada partido (con nieve, la naranja)
+    const bp = elegirPelota(this.clima.escenario === 'frio');
+    this.pelota.vestir(bp.id);
+    this.nombrePelota = bp.nombre;
 
     // de visitante, tu equipo es el que cambia de camiseta si chocan los colores
     this.equipos = cfg.visitante
@@ -1227,7 +1233,7 @@ export class Partido {
       tarjeta = infractor.amarillas >= 2 ? 'roja' : 'amarilla';
     }
     this.hud.aviso('FALTA', infractor.d.apellido, 'normal');
-    this.auspiciar('falta', 0.5, 3);
+    this.auspiciar('falta', 1, 3);
     this.hud.ayuda(null);
     this.faltaPend = { infractor, victima, tarjeta, punto: p.clone(), eq };
     // la víctima se queda en el piso con dolor (más si fue fuerte o hubo tarjeta)
@@ -1315,7 +1321,7 @@ export class Partido {
       audio.pito('corto');
       narrador.decir(f.tarjeta!, this.vars(inf), 3);
       this.hud.aviso(f.tarjeta === 'roja' ? 'TARJETA ROJA' : 'TARJETA AMARILLA', inf.d.nombre + ' ' + inf.d.apellido, f.tarjeta === 'roja' ? 'rojo' : 'amarillo');
-      this.auspiciar('tarjeta', 0.4, 3);
+      this.auspiciar('tarjeta', 1, 3);
     }
     if (f.tarjeta === 'roja' && t > 2.2) {
       // se va de la cancha
@@ -1384,7 +1390,7 @@ export class Partido {
     // el marcador que anuncia el gol lo presenta PJG System
     const quien = (autor ? autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ` · ${this.minuto}'`;
     setTimeout(() => this.fase === 'gol' && this.hud.marcadorGol(this, eq, quien), 2600);
-    setTimeout(() => this.fase === 'gol' && narrador.decirSiLibre(elegir(AUSPICIO.gol.frases)), 7600);
+    setTimeout(() => this.fase === 'gol' && narrador.decirAuspicio(elegir(AUSPICIO.gol.frases)), 7600);
     this.hud.aviso('¡GOOOL!', (autor ? autor.d.nombre + ' ' + autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ' · ' + this.minuto + "'", 'gol');
     this.hud.marcador(this);
     for (const j of this.campo) {
@@ -1576,16 +1582,22 @@ export class Partido {
 
   // ------------------------------------------------------------------ tiempos
   // Cada parada tiene su auspiciador: cintillo en pantalla y, a veces, el narrador lo menciona.
-  auspiciar(ev: EventoAuspicio, voz = 0.6, retraso = 2.2) {
+  auspiciar(ev: EventoAuspicio, voz = 1, retraso = 2.2) {
     if (this.demo) return;
     const ahora = performance.now() / 1000;
     if (ahora - (this.tAuspicio[ev] ?? -99) < (ev === 'lateral' ? 25 : 8)) return;
     this.tAuspicio[ev] = ahora;
     this.hud.auspicio(ev);
-    if (Math.random() < voz) setTimeout(() => !this.terminado && narrador.decirSiLibre(elegir(AUSPICIO[ev].frases)), retraso * 1000);
+    if (Math.random() < voz) setTimeout(() => !this.terminado && narrador.decirAuspicio(elegir(AUSPICIO[ev].frases)), retraso * 1000);
   }
 
+  private pelotaAnunciada = false;
+
   saqueInicial(eq: number) {
+    if (!this.pelotaAnunciada && !this.serie && !this.demo) {
+      this.pelotaAnunciada = true;
+      setTimeout(() => narrador.decirAuspicio(`Hoy se juega con la pelota ${this.nombrePelota}.`), 5200);
+    }
     this.parado.preparar('saque', eq, 0, 0);
   }
 

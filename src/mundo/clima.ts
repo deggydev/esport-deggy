@@ -30,19 +30,19 @@ const CAMINOS: Record<Escenario, { inicio: Tiempo[]; sigue: Partial<Record<Tiemp
   // sol con algunas nubes que van y vienen
   despejado: { inicio: ['soleado', 'soleado', 'nublado'], sigue: { soleado: ['nublado'], nublado: ['soleado', 'soleado'] } },
   // gris con lloviznas; de vez en cuando se abre un poquito el sol
-  gris: { inicio: ['nublado', 'nublado', 'lluvia'], sigue: { nublado: ['lluvia', 'lluvia', 'soleado'], lluvia: ['nublado'], soleado: ['nublado'] } },
+  gris: { inicio: ['lluvia', 'nublado'], sigue: { nublado: ['lluvia', 'lluvia', 'soleado'], lluvia: ['nublado'], soleado: ['nublado'] } },
   // día de lluvia: puede ponerse en tormenta y bajar otra vez, pero no sale el sol
-  lluvioso: { inicio: ['lluvia', 'lluvia', 'nublado', 'tormenta'], sigue: { nublado: ['lluvia'], lluvia: ['tormenta', 'nublado'], tormenta: ['lluvia'] } },
+  lluvioso: { inicio: ['lluvia', 'lluvia', 'tormenta'], sigue: { nublado: ['lluvia'], lluvia: ['tormenta', 'nublado'], tormenta: ['lluvia'] } },
   // frío de altura: nieve, y si sube un poco la temperatura, aguanieve (lluvia con nieve); nunca sol ni tormenta
-  frio: { inicio: ['nieve', 'nieve', 'nublado'], sigue: { nublado: ['nieve'], nieve: ['aguanieve', 'nublado'], aguanieve: ['nieve', 'nublado'] } },
+  frio: { inicio: ['nieve', 'nieve', 'aguanieve'], sigue: { nublado: ['nieve'], nieve: ['aguanieve', 'nublado'], aguanieve: ['nieve', 'nublado'] } },
 };
-// Qué tipo de día es más probable según la zona de la liga.
+// Qué tipo de día es más probable según la zona de la liga (casi siempre hay lluvia o nieve: es parte del show).
 const ZONAS: Record<string, [Escenario, number][]> = {
-  pacifico: [['despejado', 0.35], ['gris', 0.55], ['lluvioso', 0.1]], // costa: cielo panza de burro y garúa
-  amazonica: [['despejado', 0.35], ['lluvioso', 0.65]], // selva: sol fuerte o aguacero, nunca nieve
-  andina: [['despejado', 0.35], ['gris', 0.2], ['lluvioso', 0.3], ['frio', 0.15]],
-  altiplano: [['despejado', 0.3], ['gris', 0.15], ['lluvioso', 0.25], ['frio', 0.3]],
-  barrio: [['despejado', 0.4], ['gris', 0.35], ['lluvioso', 0.25]],
+  pacifico: [['despejado', 0.15], ['gris', 0.5], ['lluvioso', 0.35]], // costa: cielo panza de burro y garúa
+  amazonica: [['despejado', 0.2], ['lluvioso', 0.8]], // selva: sol fuerte o aguacero, nunca nieve
+  andina: [['despejado', 0.15], ['gris', 0.2], ['lluvioso', 0.35], ['frio', 0.3]],
+  altiplano: [['despejado', 0.15], ['gris', 0.1], ['lluvioso', 0.3], ['frio', 0.45]],
+  barrio: [['despejado', 0.2], ['gris', 0.4], ['lluvioso', 0.4]],
 };
 const elegir = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 function escenarioDe(zona: string): Escenario {
@@ -73,7 +73,7 @@ export class ClimaVivo {
   mojado = 0; // 0 seco – 1 empapado (afecta la pelota)
   private relampago = 0;
   private proxRelampago = 6;
-  private proxCambio = azar(40, 70);
+  private proxCambio = azar(22, 38);
   alCambiar: ((c: Tiempo, antes: string) => void) | null = null;
   private centro = new THREE.Vector3();
   readonly escenario: Escenario;
@@ -170,7 +170,7 @@ export class ClimaVivo {
     if (this.cambiante) {
       this.proxCambio -= dt;
       if (this.proxCambio <= 0) {
-        this.proxCambio = azar(35, 60);
+        this.proxCambio = azar(25, 45);
         // a veces el clima se mantiene; si cambia, va a uno posible para este tipo de día
         const op = CAMINOS[this.escenario].sigue[this.actual];
         if (op && Math.random() < 0.7) this.forzar(elegir(op));

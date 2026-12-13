@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HL, HW, ARCO_MEDIO, ARCO_ALTO, ARCO_FONDO, PALO_R, RADIO_PELOTA as R } from './cancha';
 import { texturaCanvas } from '../nucleo/motor';
+import { texturaDe } from '../mundo/pelotas';
 
 export const G = 9.81;
 const ARRASTRE = 0.0065;
@@ -123,25 +124,6 @@ export function resolverTiro(desde: THREE.Vector3, objetivo: THREE.Vector3, rapi
   return v;
 }
 
-function texturaPelota() {
-  return texturaCanvas(128, 64, (c) => {
-    c.fillStyle = '#f7f7f2';
-    c.fillRect(0, 0, 128, 64);
-    c.fillStyle = '#16181d';
-    const pts = [[16, 14], [48, 14], [80, 14], [112, 14], [0, 40], [32, 40], [64, 40], [96, 40], [128, 40], [16, 60], [80, 60]];
-    for (const [x, y] of pts) {
-      c.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        c.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 6);
-      }
-      c.fill();
-    }
-    c.fillStyle = '#ff8a1f';
-    c.fillRect(0, 30, 128, 3);
-  });
-}
-
 export interface EventoPelota { poste: boolean; red: boolean; bote: boolean }
 
 export class Pelota {
@@ -153,7 +135,7 @@ export class Pelota {
   private redTocada = false;
 
   constructor() {
-    this.malla = new THREE.Mesh(new THREE.SphereGeometry(R, 16, 12), new THREE.MeshLambertMaterial({ map: texturaPelota() }));
+    this.malla = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 18), new THREE.MeshLambertMaterial({ map: texturaDe('clasica') }));
     const s = texturaCanvas(32, 32, (c) => {
       c.fillStyle = 'rgba(0,0,0,0.45)';
       c.beginPath();
@@ -162,6 +144,12 @@ export class Pelota {
     });
     this.sombra = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: s, transparent: true, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
+  }
+
+  // cambia el diseño de la pelota (cada partido trae una distinta)
+  vestir(id: string) {
+    (this.malla.material as THREE.MeshLambertMaterial).map = texturaDe(id);
+    (this.malla.material as THREE.MeshLambertMaterial).needsUpdate = true;
   }
 
   colocar(x: number, z: number, y = R) {

@@ -185,7 +185,7 @@ export class BalonParado {
     if (tipo === 'arco' && prob(0.3)) narrador.decir('saque_arco', p.vars(), 1, 20);
     // auspiciador de cada parada
     const ev = ({ corner: 'corner', lateral: 'lateral', arco: 'arco', libre: 'libre', saque: 'saque' } as const)[tipo];
-    p.auspiciar(ev, tipo === 'lateral' ? 0.25 : tipo === 'saque' ? 0.35 : 0.6);
+    p.auspiciar(ev);
     for (const m of this.metas.values()) {
       m.x = clamp(m.x, -HL + 0.5, HL - 0.5);
       if (tipo !== 'lateral') m.z = clamp(m.z, -HW + 0.5, HW - 0.5);
@@ -423,7 +423,7 @@ export class BalonParado {
     this.objetivo.set(gx, 1.6, -Math.sign(bola.z || 1) * 2.2);
     this.camaraPenal();
     if (!serie) p.hud.aviso('TIRO LIBRE', p.equipos[eq].datos.nombre, 'normal');
-    p.auspiciar('libre', serie ? 0.3 : 0.8, 3);
+    p.auspiciar('libre', serie ? 0.5 : 1, 3);
     narrador.decir('tiro_libre', p.vars(pateador), 3);
   }
 

@@ -79,6 +79,19 @@ export class Narrador {
     this.hablar(texto, 1, false);
   }
 
+  // Mención del auspiciador: siempre se dice. Si el narrador está en algo importante, espera su turno;
+  // si solo está rellenando, lo corta después de un rato.
+  decirAuspicio(texto: string, intentos = 16) {
+    if (!this.activo || datos.ajustes.voz === 'apagado') return;
+    const ocupado = this.hablando && performance.now() / 1000 < this.finHablar;
+    if (!ocupado || (intentos <= 8 && this.prioridadActual <= 2)) {
+      this.callar();
+      this.hablar(texto, 2, false);
+      return;
+    }
+    if (intentos > 0) setTimeout(() => this.decirAuspicio(texto, intentos - 1), 500);
+  }
+
   // Texto libre (presentación de equipos).
   decirTexto(texto: string, prioridad = 3) {
     if (!this.activo || datos.ajustes.voz === 'apagado') return;
