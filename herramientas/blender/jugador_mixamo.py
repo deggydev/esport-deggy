@@ -134,6 +134,79 @@ def cortar(bm, co, no, filtro=None):
     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
 
 
+def chuteras(bm, dl, idx):
+    # botín de verdad: suela con canto, tapones y pasadores; cada vértice nuevo copia los pesos del pie más cercano
+    from mathutils import kdtree, geometry
+    ids_pie = {idx[n] for n in ('botin', 'acento', 'suela')}
+    for s in (-1, 1):
+        vs = [v for v in bm.verts if v.co.z < Z_BOTIN + 0.001 and v.co.x * s > 0.05 and v[dl]
+              and any(f.material_index in ids_pie for f in v.link_faces)]
+        kd = kdtree.KDTree(len(vs))
+        for i, v in enumerate(vs):
+            kd.insert(v.co, i)
+        kd.balance()
+
+        def solido(abajo, arriba, mat, tapa_abajo=True):
+            a = [bm.verts.new(p) for p in abajo]
+            b = [bm.verts.new(p) for p in arriba]
+            for nv in a + b:
+                for g, w in vs[kd.find(nv.co)[1]][dl].items():
+                    nv[dl][g] = w
+            n = len(a)
+            caras = [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
+            caras.append(bm.faces.new(b))
+            if tapa_abajo:
+                caras.append(bm.faces.new(list(reversed(a))))
+            for f in caras:
+                f.material_index = idx[mat]
+            return caras
+
+        # suela: contorno de la planta (casco convexo) con un canto que sobresale
+        pts = [(v.co.x, v.co.y) for v in vs if v.co.z < 0.03]
+        casco = [Vector(pts[i]) for i in geometry.convex_hull_2d(pts)]
+        area = sum(casco[i].x * casco[i - 1].y - casco[i - 1].x * casco[i].y for i in range(len(casco)))
+        if area > 0:  # anillos en sentido antihorario visto desde arriba
+            casco.reverse()
+        cen = sum(casco, Vector((0, 0))) / len(casco)
+        casco = [p + (p - cen).normalized() * 0.005 for p in casco]
+        solido([Vector((p.x, p.y, -0.003)) for p in casco], [Vector((p.x, p.y, 0.017)) for p in casco], 'suela')
+
+        def ancho(y):
+            xs = []
+            for i in range(len(casco)):
+                p, q = casco[i - 1], casco[i]
+                if (p.y - y) * (q.y - y) <= 0 and p.y != q.y:
+                    xs.append(p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y))
+            return min(xs), max(xs)
+
+        # tapones: 4 adelante, 1 al medio y 2 en el talón (punta = -y)
+        ymin, ymax = min(p.y for p in casco), max(p.y for p in casco)
+        largo = ymax - ymin
+        tapones = []
+        for fy, cols in ((0.13, (0.27, 0.73)), (0.32, (0.25, 0.75)), (0.5, (0.5,)), (0.82, (0.3, 0.7))):
+            y = ymin + largo * fy
+            x0, x1 = ancho(y)
+            tapones += [(x0 + (x1 - x0) * fx, y) for fx in cols]
+        for x, y in tapones:
+            anillo = [(math.cos(a), math.sin(a)) for a in (2 * math.pi * k / 8 for k in range(8))]
+            solido([Vector((x + c * 0.0055, y + d * 0.0055, -0.016)) for c, d in anillo],
+                   [Vector((x + c * 0.0075, y + d * 0.0075, -0.002)) for c, d in anillo], 'suela')
+
+        # pasadores sobre el empeine, cruzados y siguiendo la pendiente
+        for y in (-0.088, -0.07, -0.052, -0.034):
+            cerca = [v for v in vs if abs(v.co.y - y) < 0.007]
+            if not cerca:
+                continue
+            zt = max(v.co.z for v in cerca)
+            arriba = [v for v in cerca if v.co.z > zt - 0.004]
+            p = sum((v.co for v in arriba), Vector()) / len(arriba)
+            n = sum((v.normal for v in arriba), Vector()).normalized()
+            ex = (Vector((1, 0, 0)) - n * n.x).normalized()
+            ey = n.cross(ex)
+            esq = [ex * -0.016 + ey * -0.0028, ex * 0.016 + ey * -0.0028, ex * 0.016 + ey * 0.0028, ex * -0.016 + ey * 0.0028]
+            solido([p + n * 0.0005 + e for e in esq], [p + n * 0.004 + e for e in esq], 'acento', tapa_abajo=False)
+
+
 def ropa(cuerpo, arm):
     me = cuerpo.data
     nombres = {g.index: g.name for g in cuerpo.vertex_groups}
@@ -188,9 +261,6 @@ def ropa(cuerpo, arm):
             m = 'detalle' if c.z > Z_MEDIA - 0.03 else 'medias'
         else:
             m = 'suela' if (c.z < 0.022 and f.normal.z < -0.3) else 'botin'
-            # talón de otro color (contrafuerte)
-            if m == 'botin' and c.y > 0.035 and 0.02 < c.z < 0.08:
-                m = 'acento'
         f.material_index = idx[m]
 
     # la tela no marca músculos: se alisa y se separa un poco del cuerpo
@@ -209,6 +279,18 @@ def ropa(cuerpo, arm):
     # short holgado: más suelto abajo (basta) que en la cintura
     suavizar_inflar(['short'], 6, lambda v: 0.014 + 0.016 * max(0.0, min(1.0, (Z_CAMISETA - v.co.z) / (Z_CAMISETA - Z_SHORT))))
     suavizar_inflar(['medias'], 2, 0.004)
+    # el pie pelado pasa a ser horma de botín: se alisan los dedos y se engrosa
+    suavizar_inflar(['botin', 'acento', 'suela'], 10, 0.007)
+    # punta redonda: borra los surcos de los dedos sin encoger la horma
+    ids_pie = {idx['botin'], idx['acento'], idx['suela']}
+    punta = [v for v in bm.verts if v.co.y < -0.02 and v.co.z < 0.07 and v.link_faces
+             and all(f.material_index in ids_pie for f in v.link_faces)]
+    for _ in range(20):
+        bmesh.ops.smooth_vert(bm, verts=punta, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.normal_update()
+    for v in punta:
+        v.co += v.normal * 0.003
+    chuteras(bm, dl, idx)
     bm.to_mesh(me)
     bm.free()
     me.update()

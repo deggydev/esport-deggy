@@ -415,7 +415,7 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .carta-equipo.elegido { background: var(--acento); color: #05060a; border-color: var(--acento); }
 
 /* planteles */
-.planteles { flex: 1; display: grid; grid-template-columns: 1fr 150px 1fr; gap: 18px; min-height: 0; }
+.planteles { flex: 1; display: grid; grid-template-columns: minmax(0, 500px) 1fr minmax(0, 500px); gap: 18px; min-height: 0; align-items: start; }
 .col-plantel { background: var(--panelOscuro); border-top: 8px solid var(--eq); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .col-plantel.mio { box-shadow: 8px 8px 0 var(--acento); }
 .cabeza-plantel { display: flex; gap: 14px; align-items: center; }
@@ -430,7 +430,7 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 .fila-jugador .med { font: 15px var(--titulo); color: var(--acento); text-align: right; }
 .fila-jugador.creado .nom { color: var(--acento); font-weight: 600; }
 .suplentes { color: var(--tenue); font-size: 13px; }
-.centro-planteles { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.centro-planteles { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6px; gap: 10px; text-align: center; }
 .centro-planteles .vs { font-size: 54px; background: #05060ad0; padding: 0 16px; }
 .centro-planteles .sede { color: var(--tenue); font-size: 13px; background: #05060ad0; padding: 4px 8px; }
 

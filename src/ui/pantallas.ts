@@ -397,10 +397,11 @@ export function pantallaPlanteles(app: App) {
   const torneo = c.modo === 'torneo' ? datos.torneo : null;
   // a la izquierda siempre va el equipo de la casa
   const [eqL, eqV] = c.visitante ? [rival, yo] : [yo, rival];
-  app.vitrina.equipos(eqL, eqV);
+  const listaDe = (eq: Equipo) => (eq === yo ? plantelOrdenado(eq, true) : eq.plantel);
+  app.vitrina.planteles(eqL, eqV, listaDe(eqL), listaDe(eqV));
   const columna = (eq: Equipo, mio: boolean, etq: string) => {
     const form = mio ? c.formacion : '4-4-2';
-    const lista = mio ? plantelOrdenado(eq, true) : eq.plantel;
+    const lista = listaDe(eq);
     const puestos = FORMACIONES[form] ?? FORMACIONES['4-4-2'];
     const col = h('div', { class: 'col-plantel' + (mio ? ' mio' : '') });
     col.style.setProperty('--eq', hexCss(eq.local.camiseta));

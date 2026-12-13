@@ -154,6 +154,7 @@ async function iniciar() {
   } else if (q.get('ir') === 'creador') app.irA('creador');
   else if (q.get('ir') === 'epica') app.verEpica('pasadena');
   else if (q.get('ir') === 'modos') app.irA('modos');
+  else if (q.get('ir') === 'planteles') app.irA('planteles');
   else if (q.get('intro') === '0') app.irA('titulo');
   else {
     // cada vez que se entra: "presiona ENTER", la intro de la marca y luego elegir la liga

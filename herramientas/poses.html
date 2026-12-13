@@ -86,6 +86,15 @@
     cam.position.set(0, 1.78, 3.6);
     cam.lookAt(0, 1.7, 0);
   }
+  // vista=pies: chuteras de cerca (de costado, de frente y con la pierna levantada para ver los tapones)
+  if (vista === 'pies') {
+    modelos.forEach((m, i) => { m.raiz.visible = i === 0 || i === 2 || i === 4; });
+    modelos[0].raiz.position.set(-0.45, 0, 0); modelos[0].raiz.rotation.y = Math.PI / 2;
+    modelos[4].raiz.position.set(0.1, 0, 0); modelos[4].raiz.rotation.y = 0.5;
+    modelos[2].raiz.position.set(0.75, 0, -0.3); modelos[2].raiz.rotation.y = -2.3;
+    cam.position.set(0.15, 0.45, 2.1);
+    cam.lookAt(0.15, 0.15, 0);
+  }
   r.render(esc, cam);
   window.listo = true;
 </script>
