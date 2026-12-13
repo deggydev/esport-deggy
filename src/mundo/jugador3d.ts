@@ -1196,10 +1196,12 @@ export class Modelo3D {
       case POSE.pito:
         m[9] = -1.6; m[11] = -2.1; m[10] = 0.15;
         break;
-      case POSE.reloj:
-        m[6] = -1.2; m[8] = -1.4; m[7] = 0.5;
-        m[5] = 0.45; m[4] = 0.2;
+      case POSE.reloj: { // codo pegado al cuerpo, antebrazo cruzado delante del pecho y mirada a la muñeca
+        const q = Math.min(1, t / 0.45);
+        m[6] = -0.55 * q; m[7] = 0.18 * q; m[8] = -1.75 * q;
+        m[5] = 0.38 * q; m[4] = 0.08 * q;
         break;
+      }
       case POSE.senala:
         m[9] = -1.7; m[11] = -0.05;
         break;
@@ -1222,9 +1224,14 @@ export class Modelo3D {
       case POSE.tarjeta: // brazo derecho bien arriba
         m[9] = -2.95 * Math.min(1, t * 3); m[10] = 0.12; m[11] = -0.1; m[3] = -0.08;
         break;
-      case POSE.moneda:
-        m[9] = -1.0 - Math.min(1, t * 2) * 0.6; m[11] = -0.5;
+      case POSE.moneda: { // mano a la altura del pecho, golpecito al lanzar, mira la moneda y la recibe
+        const q = Math.min(1, t / 0.35);
+        const vuelo = t > 0.35 && t < 0.97;
+        m[9] = -0.75 * q - (vuelo ? 0.12 : 0); m[11] = -1.25 * q; m[10] = 0.1;
+        m[5] = vuelo ? -0.3 : 0.25 * q;
+        if (t > 0.9) { m[6] = -0.6; m[8] = -1.35; m[7] = 0.15; } // la otra mano se acerca a ver
         break;
+      }
       // ---- celebraciones de gol ----
       case POSE.avion: { // brazos abiertos como alas, inclinándose en las curvas
         if (p.vel > 0.5) marcha(0.55);

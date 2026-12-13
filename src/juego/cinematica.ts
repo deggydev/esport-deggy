@@ -28,7 +28,7 @@ export class Cinematica {
   private t = 0;
   private caminos: Camino[] = [];
   private moneda: THREE.Mesh | null = null;
-  private reloj: THREE.Mesh | null = null;
+  private reloj: THREE.Object3D | null = null;
   private capitanes: [Jugador, Jugador] | null = null;
   private zocaloActual = '';
   private ganaSorteo = 0;
@@ -124,11 +124,14 @@ export class Cinematica {
         p.camaras.aplicar(dt);
         if (this.t > 1.4 && this.moneda) {
           const tm = this.t - 1.4;
-          const h = Math.max(0, 4.2 * tm - 4.9 * tm * tm);
+          // sube el brazo, la lanza con el pulgar (~45 cm), gira en el aire y la recibe en la mano
+          const tv = tm - 0.35;
+          const h = tv > 0 ? Math.max(0, 3.0 * tv - 4.9 * tv * tv) : 0;
           const mano = p.arbitro.modelo.puntoMano(true);
           this.moneda.visible = true;
-          this.moneda.position.set(mano.x, mano.y + h, mano.z + 0.15);
-          this.moneda.rotation.x += dt * (h > 0.01 ? 22 : 0);
+          this.moneda.position.set(mano.x, mano.y + 0.03 + h, mano.z);
+          if (h > 0.005) this.moneda.rotation.x += dt * 38;
+          else if (tv > 0.3) this.moneda.rotation.x = 0; // quieta y plana en la palma
           p.arbitro.estadoForzado = POSE.moneda;
           if (tm > 0.9 && this.zocaloActual !== 'sorteo') {
             this.zocaloActual = 'sorteo';
@@ -142,7 +145,7 @@ export class Cinematica {
         if (this.moneda) this.moneda.visible = false;
         const m = p.arbitro.modelo.puntoMano(false);
         if (this.reloj) this.reloj.visible = true;
-        p.camaras.pos.lerp(m.clone().add(new THREE.Vector3(0.25, 0.35, 0.55)), 1 - Math.exp(-6 * dt));
+        p.camaras.pos.lerp(m.clone().add(new THREE.Vector3(0.3, 0.3, 0.6)), 1 - Math.exp(-6 * dt));
         p.camaras.mira.lerp(m, 1 - Math.exp(-8 * dt));
         p.camaras.fov = 30;
         p.camaras.aplicar(dt);
@@ -264,8 +267,17 @@ export class Cinematica {
         c.textBaseline = 'middle';
         c.fillText(hora, 32, 17);
       });
-      const r = caja(0.1, 0.06, 0.1, new THREE.MeshBasicMaterial({ map: tex }));
-      r.position.set(0, 0.02, 0);
+      // reloj de verdad: esfera de 4 cm con bisel y correa negra, en la muñeca
+      const r = new THREE.Group();
+      const correa = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.008, 6, 20), mat(0x15171b));
+      correa.rotation.x = Math.PI / 2;
+      const bisel = caja(0.044, 0.012, 0.04, mat(0x2a2d33));
+      bisel.position.set(0, 0, -0.034);
+      const cara = caja(0.036, 0.004, 0.03, new THREE.MeshBasicMaterial({ map: tex }));
+      cara.position.set(0, 0, -0.042);
+      bisel.rotation.x = cara.rotation.x = Math.PI / 2;
+      r.add(correa, bisel, cara);
+      r.position.set(0, -0.1, 0);
       p.arbitro.modelo.manoL.add(r);
       this.reloj = r;
       p.hud.zocalo(`HORA ${hora}`, 'El árbitro revisa su reloj');
