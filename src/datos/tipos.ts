@@ -3,7 +3,7 @@ export type Posicion = 'POR' | 'DEF' | 'MED' | 'DEL';
 export type EstiloCabello =
   | 'calvo' | 'rapado' | 'corto' | 'peinado' | 'flequillo' | 'rulos' | 'afro'
   | 'largo' | 'cola' | 'mono' | 'hippie' | 'mohicano' | 'trenzas'
-  | 'cola_cerquillo' | 'twists' | 'rastas' | 'trenzas_pegadas' | 'high_top' | 'crespo' | 'moñitos' | 'moño_mechones';
+  | 'cola_cerquillo' | 'twists' | 'rastas' | 'trenzas_pegadas' | 'high_top' | 'crespo' | 'moñitos' | 'moño_mechones' | 'codino';
 export type Barba = 'ninguna' | 'tres_dias' | 'candado' | 'chivo' | 'bigote' | 'completa';
 export type Rostro = 'ovalado' | 'redondo' | 'cuadrado' | 'alargado';
 export type Cejas = 'normales' | 'gruesas' | 'finas';

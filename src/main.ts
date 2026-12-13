@@ -14,7 +14,7 @@ import { Hud } from './ui/hud';
 import { narrador } from './juego/narrador';
 import { equipoPorId } from './datos/equipos';
 import { plantelOrdenado } from './ui/plantel';
-import { pantallaLigas, pantallaMenu, pantallaModos, pantallaLado, pantallaEquipos, pantallaPlanteles, pantallaAlineacion, pantallaPrevia, pantallaTorneo, pantallaNovedades, pantallaAcerca, pantallaAjustes, pantallaControles, panelControles, type App } from './ui/pantallas';
+import { pantallaLigas, pantallaMenu, pantallaModos, pantallaLado, pantallaEquipos, pantallaPlanteles, pantallaAlineacion, pantallaPrevia, pantallaTorneo, pantallaNovedades, pantallaAcerca, pantallaEpicas, pantallaAjustes, pantallaControles, panelControles, type App } from './ui/pantallas';
 import { cerrarFecha } from './datos/torneo';
 import { guardar } from './nucleo/guardado';
 import { pantallaCreador } from './ui/creador';
@@ -22,6 +22,7 @@ import { limpiarCapa } from './ui/dom';
 import { actualizarNavegacion } from './ui/navegacion';
 import { introMarca, ponerFavicon } from './ui/marca';
 import type { Clima } from './datos/tipos';
+import { RepeticionEpica } from './juego/epica';
 
 // Cortina inclinada que cruza la pantalla al cambiar de menú (colores planos).
 function cortina() {
@@ -52,6 +53,7 @@ async function iniciar() {
   const vitrina = new Vitrina();
   let partido: Partido | null = null;
   let hud: Hud | null = null;
+  let epica: RepeticionEpica | null = null;
 
   // clima solo para pruebas (?clima=lluvia); en el juego normal es automático
   let climaPrueba: Clima | null = null;
@@ -60,6 +62,10 @@ async function iniciar() {
     vitrina,
     irA(p) {
       if (partido) terminarPartido();
+      if (epica) {
+        epica.destruir();
+        epica = null;
+      }
       vitrina.activar();
       audio.musica(true);
       cortina();
@@ -76,12 +82,22 @@ async function iniciar() {
         case 'torneo': pantallaTorneo(app); break;
         case 'novedades': pantallaNovedades(app); break;
         case 'acerca': pantallaAcerca(app); break;
+        case 'epicas': pantallaEpicas(app); break;
         case 'alineacion': pantallaAlineacion(app); break;
         case 'previa': pantallaPrevia(app); break;
         case 'creador': pantallaCreador(app, vitrina); break;
         case 'ajustes': pantallaAjustes(app); break;
         case 'controles': pantallaControles(app); break;
       }
+    },
+    verEpica(id) {
+      void id; // por ahora hay una sola: el penal de Pasadena
+      if (epica) epica.destruir();
+      limpiarCapa();
+      app.teclasMenu = null;
+      cortina();
+      limpiarEntrada();
+      epica = new RepeticionEpica(() => app.irA('epicas'), () => app.verEpica(id));
     },
     jugar() {
       limpiarCapa();
@@ -130,6 +146,7 @@ async function iniciar() {
     if (q.get('previa') === '1') datos.ajustes.cinematicas = true;
     app.jugar();
   } else if (q.get('ir') === 'creador') app.irA('creador');
+  else if (q.get('ir') === 'epica') app.verEpica('pasadena');
   else if (q.get('intro') === '0') app.irA('titulo');
   else {
     // cada vez que se entra: "presiona ENTER", la intro de la marca y luego elegir la liga
@@ -158,6 +175,12 @@ async function iniciar() {
     limpiarEntrada();
   };
   const cuadro = (dt: number) => {
+    if (epica) {
+      const e = epica;
+      if (!actualizarNavegacion()) e.actualizar(dt, tecla);
+      audio.actualizar(dt);
+      return;
+    }
     if (partido && hud) {
       // ESC dentro de Controles vuelve al menú de pausa
       if (tecla.pulsada('Escape') && hud.atras()) return;

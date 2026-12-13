@@ -11,7 +11,7 @@ import { hex, aclarar } from '../nucleo/util';
 export const POSE = {
   normal: 0, patada: 1, barrida: 2, caido: 3, cabezazo: 4, estirada: 5, celebra: 6, listo: 7,
   lateral: 8, pito: 9, reloj: 10, senala: 11, atajada: 12, moneda: 13, aplauso: 14, rodillas: 15, tarjeta: 16, finta: 17, bicicleta: 18, dolor: 19,
-  avion: 20, cielo: 21, giro: 22, puno: 23, baile: 24, abrazo: 25,
+  avion: 20, cielo: 21, giro: 22, puno: 23, baile: 24, abrazo: 25, triste: 26, corre_festeja: 27,
 } as const;
 
 export interface Pose {
@@ -165,7 +165,7 @@ function texCamiseta(u: Uniforme, numero: number | null, apellido: string, espal
 // ---- Peinados y adornos armados en Three, en unidades de la cabeza modelada
 // (x ancho ±1, y arriba: coronilla 1 y mentón -0.8, z adelante: nariz ~1.1, nuca -1)
 const BASE_PELO: Partial<Record<Apariencia['cabello'], string>> = {
-  cola_cerquillo: 'corto', twists: 'rapado', rastas: 'corto', trenzas_pegadas: 'rapado', high_top: 'rapado', crespo: 'rapado', 'moñitos': 'corto', 'moño_mechones': 'peinado',
+  cola_cerquillo: 'corto', twists: 'rapado', rastas: 'corto', trenzas_pegadas: 'rapado', high_top: 'rapado', crespo: 'rapado', 'moñitos': 'corto', 'moño_mechones': 'peinado', codino: 'corto',
 };
 const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 // punto sobre el cuero cabelludo en la dirección d (algo más afuera con extra > 1)
@@ -253,6 +253,21 @@ function peloExtra(estilo: Apariencia['cabello'], m: THREE.Material): THREE.Obje
         o.push(bola(cuero(d, 1.1 + azarFijo(i) * 0.08), 0.17 + azarFijo(i + 50) * 0.07, m));
       }
       break;
+    case 'codino': {
+      // rulos cortos arriba y una colita trenzada larga que cae desde la nuca hasta la espalda
+      for (const [i, d] of puntosCabeza(70, 0.05).entries()) {
+        if (d.z > 0.62 && d.y < 0.62) continue; // frente libre
+        o.push(bola(cuero(d, 1.05 + azarFijo(i) * 0.07), 0.15 + azarFijo(i + 40) * 0.06, m));
+      }
+      // la colita va pegada a la nuca (así cuelga bien también con la cabeza gacha)
+      const puntos = [V3(0, -0.35, -1.0), V3(0, -0.75, -1.05), V3(0.03, -1.15, -1.06), V3(0.05, -1.55, -1.04), V3(0.07, -1.95, -1.0), V3(0.08, -2.3, -0.95)];
+      o.push(bola(puntos[0], 0.17, m)); // el amarre
+      for (let i = 0; i < puntos.length - 1; i++) {
+        o.push(palo(puntos[i], puntos[i + 1], 0.13 - i * 0.012, 0.11 - i * 0.012, m));
+        o.push(bola(puntos[i + 1], 0.12 - i * 0.012, m)); // nudos de la trenza
+      }
+      break;
+    }
     case 'moño_mechones': {
       // pelo jalado atrás en un moño alto, con mechones largos sueltos que enmarcan la cara
       const nudo = V3(0, 0.58, -1.2);
@@ -1050,6 +1065,16 @@ export class Modelo3D {
         m[2] = 0.86;
         m[6] = -0.55; m[9] = -0.55; m[7] = -0.35; m[10] = 0.35;
         m[8] = -0.5; m[11] = -0.5;
+        break;
+      case POSE.triste: // manos en la cintura y la cabeza gacha, mirando el piso
+        k = 4;
+        m[6] = 0.2; m[9] = 0.2; m[7] = -0.62; m[10] = 0.62; m[8] = -1.75; m[11] = -1.75;
+        m[3] = 0.16; m[5] = 0.4; m[1] = 0.05; m[14] = 0.12;
+        break;
+      case POSE.corre_festeja: // corre con los brazos arriba
+        marcha(0.25 + correr * 0.65);
+        m[6] = -2.75 + Math.sin(p.fase * 2) * 0.12; m[9] = -2.75 - Math.sin(p.fase * 2) * 0.12;
+        m[7] = -0.35; m[10] = 0.35; m[8] = -0.2; m[11] = -0.2; m[3] = -0.08; m[5] = -0.25;
         break;
       case POSE.patada: {
         k = 30;

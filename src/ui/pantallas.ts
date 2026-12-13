@@ -14,11 +14,12 @@ import { nuevoTorneo, miPartido, tabla, terminado } from '../datos/torneo';
 
 export type Pagina =
   | 'titulo' | 'ligas' | 'menu' | 'modos' | 'lado' | 'equipos' | 'planteles' | 'alineacion' | 'previa'
-  | 'torneo' | 'creador' | 'ajustes' | 'controles' | 'novedades' | 'acerca';
+  | 'torneo' | 'creador' | 'ajustes' | 'controles' | 'novedades' | 'acerca' | 'epicas';
 
 export interface App {
   irA: (p: Pagina, extra?: unknown) => void;
   jugar: () => void;
+  verEpica: (id: string) => void;
   teclasMenu: ((dt: number) => void) | null;
   vitrina: Vitrina;
 }
@@ -159,6 +160,7 @@ export function pantallaMenu(app: App) {
   const ops: OpcionMenu[] = [
     { texto: 'Partido rápido', icono: 'rapido', titulo: 'PARTIDO RÁPIDO', detalle: 'Eliges si juegas de local o de visitante, tu equipo y el rival, y a la cancha.', ir: () => { datos.config.modo = 'rapido'; app.irA('lado'); } },
     { texto: 'Mi Pichanga 2026', icono: 'copa', titulo: 'MI PICHANGA 2026', detalle: t ? `Vas en la fecha ${fechaT} de ${t.fechas.length} con ${equipoPorId(t.equipo).nombre}. Todos contra todos: el que suma más puntos se lleva la copa.` : 'Elige un equipo de la liga y juega todos contra todos. Tabla de posiciones, fechas y copa para el campeón.', etiqueta: t ? `FECHA ${fechaT}` : 'NUEVO', ir: () => { datos.config.modo = 'torneo'; app.irA('torneo'); } },
+    { texto: 'Repeticiones épicas', icono: 'repeticion', titulo: 'REPETICIONES ÉPICAS', detalle: 'Jugadas que hicieron historia, recreadas en la cancha del juego con cámaras de tele.', etiqueta: 'NUEVO', ir: () => app.irA('epicas') },
     { texto: 'Modos de juego', icono: 'modos', titulo: 'MODOS DE JUEGO', detalle: 'Todos los modos en un solo lugar: los que ya están y los que vienen.', ir: () => app.irA('modos') },
     { texto: 'Crear jugador', icono: 'crear', titulo: 'CREA TU JUGADOR', detalle: 'Tu cara, tu pelo, tu número y tu apellido en la camiseta. Luego lo metes a tu equipo.', ir: () => app.irA('creador') },
     { texto: 'Cómo jugar', icono: 'libro', titulo: 'CÓMO JUGAR', detalle: 'Todas las teclas: pases, tiros, fintas, barridas, penales y cámaras.', ir: () => app.irA('controles') },
@@ -216,6 +218,34 @@ export function pantallaModos(app: App) {
       carta('copa', 'MI PICHANGA 2026', 'Torneo todos contra todos en tu liga, con tabla de posiciones.', () => { datos.config.modo = 'torneo'; app.irA('torneo'); }),
       carta('fuego', 'TANDA DE PENALES', 'Cinco penales por lado y muerte súbita.', null),
       carta('mando', 'ENTRENAMIENTO', 'Cancha libre para practicar fintas y tiros.', null),
+    ),
+    ayudaTeclas(),
+  );
+  capa().append(m);
+  app.teclasMenu = () => {
+    if (tecla.pulsada('Escape')) app.irA('menu');
+  };
+}
+
+// ------------------------------------------------------------------ repeticiones épicas
+const EPICAS = [
+  { id: 'pasadena', titulo: 'EL PENAL DE PASADENA', anio: '1994', texto: 'Final del Mundial, tanda de penales. El Divino Codino frente al arco: si falla, se acaba todo.' },
+];
+
+export function pantallaEpicas(app: App) {
+  limpiarCapa();
+  const m = h('div', { class: 'menu' });
+  const cartas = EPICAS.map((e, i) => {
+    const c = h('div', { class: 'carta-modo carta-epica navegable', onclick: () => { audio.confirmar(); app.verEpica(e.id); } },
+      h('div', { class: 'anio-epica' }, e.anio), h('div', { class: 'icono-modo' }, icono('repeticion', 54)), h('h2', {}, e.titulo), h('p', {}, e.texto), h('div', { class: 'estado' }, 'VER'));
+    if (i === 0) c.dataset.inicial = '';
+    return c;
+  });
+  m.append(
+    fondoEnergia(),
+    cabecera('REPETICIONES ÉPICAS', 'Jugadas que hicieron historia', () => app.irA('menu')),
+    h('div', { class: 'rejilla-modos' }, ...cartas,
+      h('div', { class: 'carta-modo navegable bloqueado', onclick: () => audio.tic() }, h('div', { class: 'icono-modo' }, icono('candado', 54)), h('h2', {}, 'PRÓXIMAMENTE'), h('p', {}, 'Más jugadas en camino.'), h('div', { class: 'estado' }, 'PRÓXIMAMENTE')),
     ),
     ayudaTeclas(),
   );
@@ -675,7 +705,7 @@ export function pantallaAcerca(app: App) {
         dato('codigo', 'Hecho en el navegador', 'TypeScript, Three.js y Vite. Sin instalar nada.'),
         dato('jugador', 'Jugadores en 3D', 'Modelados y vestidos en Blender, con esqueleto para correr y festejar.'),
         dato('volumen', 'Música y sonidos propios', 'Los genera el mismo juego, nota por nota.'),
-        dato('equipo', 'Todo es inventado', 'Ligas, equipos y jugadores ficticios. Cualquier parecido es pura coincidencia.'),
+        dato('equipo', 'Equipos inventados', 'Ligas, equipos y jugadores ficticios. Las repeticiones épicas son un homenaje a jugadas reales.'),
         dato('copa', 'Hecho para una hackatón', 'Con mucho cariño por la pichanga de barrio.'),
       ),
       volver,

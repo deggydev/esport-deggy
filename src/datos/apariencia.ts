@@ -29,6 +29,7 @@ export const OP_CABELLO: { id: EstiloCabello; nombre: string }[] = [
   { id: 'crespo', nombre: 'Crespo' },
   { id: 'moñitos', nombre: 'Dos moñitos' },
   { id: 'moño_mechones', nombre: 'Moño con mechones' },
+  { id: 'codino', nombre: 'Rulos con colita' },
 ];
 export const OP_ADORNO: { id: Adorno; nombre: string }[] = [
   { id: 'ninguno', nombre: 'Nada' },

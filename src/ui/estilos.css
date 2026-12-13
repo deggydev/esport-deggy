@@ -527,3 +527,19 @@ input[type=range] { accent-color: var(--acento); width: 260px; }
 @keyframes pelotaGira { from { rotate: 0deg; } to { rotate: 900deg; } }
 .intro-svg .i-onda { opacity: 0; transform-box: fill-box; transform-origin: center; animation: onda .6s ease-out 1.45s; }
 @keyframes onda { 0% { opacity: 1; scale: 0.6; stroke-width: 10; } 100% { opacity: 0; scale: 3.2; stroke-width: 1; } }
+
+/* ---------- repeticiones épicas ---------- */
+.epica { position: absolute; inset: 0; pointer-events: none; }
+.epica .epica-negro { position: absolute; inset: 0; background: #000; animation: epicaAbre 1.1s ease-out forwards; }
+@keyframes epicaAbre { to { opacity: 0; } }
+.epica-etiqueta { position: absolute; left: 40px; top: 32px; display: flex; flex-direction: column; gap: 4px; }
+.epica-etiqueta b { font: 20px var(--titulo); background: var(--acento); color: #14161a; padding: 4px 12px; width: max-content; transform: skewX(-10deg); }
+.epica-etiqueta span { font: 600 15px var(--cuerpo); background: #0b0c0fd9; color: var(--texto); padding: 4px 12px; width: max-content; }
+.epica-etiqueta.lenta b { background: #1ee3ff; }
+.epica-zocalo { pointer-events: none; }
+.epica-ayuda { position: absolute; right: 32px; top: 36px; font: 600 13px var(--cuerpo); color: var(--texto); background: #0b0c0fb3; padding: 4px 10px; letter-spacing: 1px; }
+.epica-fin { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); background: #0b0c0ff0; border-top: 4px solid var(--acento); padding: 22px 30px; max-width: 620px; pointer-events: auto; animation: entraDetalle .4s ease-out; }
+.epica-fin h2 { font: 28px var(--titulo); margin: 0 0 6px; color: var(--acento); }
+.epica-fin p { font: 500 16px var(--cuerpo); color: var(--texto); margin: 0 0 16px; }
+.carta-epica .anio-epica { position: absolute; right: 16px; top: 12px; font: 30px var(--titulo); color: #1ee3ff; }
+.carta-epica { position: relative; }
