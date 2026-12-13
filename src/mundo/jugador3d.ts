@@ -1174,7 +1174,12 @@ export class Modelo3D {
         m[7] = -2.6; m[10] = 2.6;
         m[8] = -0.2; m[11] = -0.2;
         m[2] = 0.95 + b * 0.05;
-        if (p.vel > 0.5) marcha(0.7), (m[7] = -2.6), (m[10] = 2.6), (m[6] = 0), (m[9] = 0);
+        if (p.vel > 0.5) {
+          // corriendo: brazos rectos arriba (la marcha dejaba los codos doblados como al trotar)
+          marcha(0.7);
+          m[6] = -2.75 + Math.sin(p.fase * 2) * 0.1; m[9] = -2.75 - Math.sin(p.fase * 2) * 0.1;
+          m[7] = -0.3; m[10] = 0.3; m[8] = -0.15; m[11] = -0.15; m[3] = -0.08;
+        }
         break;
       }
       case POSE.rodillas: // celebración de rodillas

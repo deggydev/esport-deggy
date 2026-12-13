@@ -1,1 +1,52 @@
-{}
+{
+ "gol": [
+  {
+   "archivo": "gritos/grito_00.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_01.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_04.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_05.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_06.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_08.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_10.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_12.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_15.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_19.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_29.mp3",
+   "texto": "¡Gooooool!"
+  },
+  {
+   "archivo": "gritos/grito_37.mp3",
+   "texto": "¡Gooooool!"
+  }
+ ]
+}

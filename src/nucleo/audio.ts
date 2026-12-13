@@ -67,6 +67,25 @@ class Audio {
     trib.connect(this.tribunaFiltro).connect(this.tribunaGain).connect(this.maestro);
     trib.start();
 
+    // hinchada grabada de verdad (estadio lleno) en bucle, encima del ruido sintético
+    this.hinchadaGain = ctx.createGain();
+    this.hinchadaGain.gain.value = 0;
+    this.hinchadaGain.connect(this.maestro);
+    fetch('/sonidos/hinchada.mp3')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => ctx.decodeAudioData(b))
+      .then((buf) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.loopStart = 2;
+        src.loopEnd = buf.duration - 2;
+        src.connect(this.hinchadaGain);
+        src.start(0, Math.random() * (buf.duration - 4));
+        this.hayHinchada = true;
+      })
+      .catch(() => {});
+
     // lluvia: ruido blanco agudo
     const blanco = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const bd = blanco.getChannelData(0);
@@ -575,12 +594,17 @@ class Audio {
   }
 
   tribunaActiva = false;
+  private hinchadaGain!: GainNode;
+  private hayHinchada = false;
   actualizar(dt: number) {
     if (!this.ctx) return;
     this.secuenciar();
     this.intensidad += (this.meta - this.intensidad) * Math.min(1, dt * 1.5);
     const vol = this.tribunaActiva ? (0.05 + this.intensidad * 0.22) * datos.ajustes.tribuna : 0;
-    this.tribunaGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.2);
+    // con la hinchada real, el ruido sintético queda de colchón
+    this.tribunaGain.gain.setTargetAtTime(this.hayHinchada ? vol * 0.45 : vol, this.ctx.currentTime, 0.2);
+    const real = this.tribunaActiva ? (0.35 + this.intensidad * 0.55) * datos.ajustes.tribuna : 0;
+    this.hinchadaGain.gain.setTargetAtTime(real, this.ctx.currentTime, 0.4);
     this.tribunaFiltro.frequency.setTargetAtTime(500 + this.intensidad * 700, this.ctx.currentTime, 0.3);
   }
 
