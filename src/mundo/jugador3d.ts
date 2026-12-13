@@ -416,7 +416,7 @@ interface Hueso {
 
 // Cabeza del modelo de Blender: algo más chica y baja que la esfera (proporción de futbolista, cuello corto)
 const ESC_CABEZA_GLB = 0.84;
-const Y_CABEZA_GLB = 0.095;
+const Y_CABEZA_GLB = 0.09;
 
 const qTmp = new THREE.Quaternion();
 const qTmp2 = new THREE.Quaternion();
@@ -509,6 +509,7 @@ export class Modelo3D {
     const { ap, uni } = this.op;
     const arq = !!this.op.arquero;
     const piel = suave(PIELES[ap.piel] ?? PIELES[3]);
+    piel.side = THREE.DoubleSide; // el cuello es un tubo abierto: por dentro también se pinta de piel, no se ve el fondo
     const camiseta = suave(uni.camiseta);
     const detalle = suave(uni.detalle);
     const short = suave(uni.short);
@@ -742,10 +743,10 @@ export class Modelo3D {
         m.material = (m.material as THREE.Material).name === 'cara' ? matCara : mats.piel;
       });
       cabezaGLB.quaternion.identity();
-      // tapón del cuello: va con la cabeza y se hunde en el torso, así al girar no queda hueco entre los dos
-      const tapon = new THREE.Mesh(geo('taponCuello', () => new THREE.CylinderGeometry(0.047, 0.054, 0.15, 14)), mats.piel);
-      tapon.position.y = -0.01;
-      this.cabeza.add(tapon);
+      // relleno delgado escondido dentro del cuello: tapa la ranura bajo la barbilla sin abultar
+      const relleno = new THREE.Mesh(geo('rellenoCuello', () => new THREE.CylinderGeometry(0.028, 0.032, 0.08, 10)), mats.piel);
+      relleno.position.set(0, 0.035, 0.004);
+      this.cabeza.add(relleno);
       cabezaGLB.add(this.peloGLB);
       this.piezasPelo = piezas;
       this.cabezaMalla = cabezaGLB;
