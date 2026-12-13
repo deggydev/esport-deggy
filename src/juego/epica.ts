@@ -35,7 +35,13 @@ const AP_DIEZ: Apariencia = {
 
 // Lugares de la jugada (arco de la derecha, x = +HL)
 const SPOT = V(HL - PUNTO_PENAL, 0, 0);
-const INICIO_10 = V(HL - 17.5, 0, -2.5);
+const INICIO_10 = V(HL - 16.5, 0, -2.4);
+const PONE_10 = V(HL - PUNTO_PENAL - 0.6, 0, -0.15); // donde acomoda la pelota
+// antes de correr: acomoda la pelota de rodillas, retrocede trotando de espaldas, saltitos y se concentra
+const T_PARA = 1.8;
+const T_ATRAS = 2.2;
+const T_LLEGA = 4.3;
+const T_LISTO = 5.8;
 const PIE_10 = V(HL - PUNTO_PENAL - 0.45, 0, -0.4);
 const T_CORRE = 8.7;
 const T_PATEA = 10.05;
@@ -158,9 +164,26 @@ export class RepeticionEpica {
 
     // el 10: espera, corre, patea y se queda cabizbajo
     const d = this.diez;
-    if (ts < T_CORRE) {
+    d.pose.atras = false;
+    d.m.clipEspera(ts >= T_LLEGA && ts < T_LISTO ? 'saltito' : null); // una sola vez: si no, el clip vuelve a empezar
+    if (ts < T_ATRAS) {
+      d.pos.copy(PONE_10);
+      quieto(d, ts < T_PARA ? POSE.rodillas : POSE.normal);
+      mirar(d, SPOT.x + 5, SPOT.z);
+    } else if (ts < T_LLEGA) {
+      // trota hacia atrás mirando la pelota
+      const k = (ts - T_ATRAS) / (T_LLEGA - T_ATRAS);
+      d.pos.lerpVectors(PONE_10, INICIO_10, k);
+      d.pose.estado = POSE.normal;
+      d.pose.vel = PONE_10.distanceTo(INICIO_10) / (T_LLEGA - T_ATRAS);
+      d.pose.atras = true;
+      d.pose.fase = PONE_10.distanceTo(d.pos) * 1.55;
+      mirar(d, SPOT.x, SPOT.z);
+    } else if (ts < T_CORRE) {
       d.pos.copy(INICIO_10);
-      quieto(d);
+      if (ts < T_LISTO) {
+        quieto(d);
+      } else quieto(d, POSE.listo);
       mirar(d, SPOT.x, SPOT.z);
     } else if (ts < T_PATEA) {
       const k = (ts - T_CORRE) / (T_PATEA - T_CORRE);
@@ -283,15 +306,23 @@ export class RepeticionEpica {
     let fov = 30;
     const temblor = (k: number) => V(Math.sin(this.t * 1.7) * k, Math.sin(this.t * 2.3) * k, Math.cos(this.t * 1.3) * k);
     switch (nombre) {
-      case 'grua': // plano general elevado, como la toma de la tele
-        pos = V(HL - 36 + u * 1.2, 20, 25);
-        mira = V(HL - 8, 0, -1.5);
-        fov = 31;
+      case 'grua': // grúa baja: se ve cómo acomoda la pelota y retrocede
+        pos = V(HL - 25 + u * 1.2, 7.5, 13);
+        mira = V(HL - 13.5, 0.6, -1.2);
+        fov = 30;
         break;
-      case 'cara': // primer plano del 10 antes de patear
-        pos = d.clone().add(V(2.2, 1.7, 0.55)).add(temblor(0.02));
-        mira = d.clone().add(V(0, 1.6 - u * 0.01, 0));
-        fov = 24;
+      case 'cara':
+        if (u < T_LISTO - 3.6) {
+          // cuerpo entero: los saltitos antes de patear
+          pos = d.clone().add(V(4.6, 1.4, 1.8)).add(temblor(0.02));
+          mira = d.clone().add(V(0, 0.95, 0));
+          fov = 30;
+        } else {
+          // primer plano de la cara, concentrado
+          pos = d.clone().add(V(2.2, 1.7, 0.55)).add(temblor(0.02));
+          mira = d.clone().add(V(0, 1.6 - u * 0.01, 0));
+          fov = 24;
+        }
         break;
       case 'remate':
         pos = V(HL - 31 + u * 0.8, 17, 21);
@@ -338,7 +369,8 @@ export class RepeticionEpica {
       this.t = sig ? sig[0] : FIN;
     }
     this.t += dt;
-    (window as unknown as { __epicaT: number }).__epicaT = this.t; // para las pruebas
+    (window as unknown as { __epicaT: number; __epica: RepeticionEpica }).__epicaT = this.t; // para las pruebas
+    (window as unknown as { __epica: RepeticionEpica }).__epica = this;
     const [nombre, u] = this.toma();
     this.etiqueta.classList.toggle('lenta', nombre === 'lenta');
     // en la repetición la jugada vuelve a pasar, a 0,4 de velocidad
