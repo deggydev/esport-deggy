@@ -1,0 +1,7 @@
+Vallas publicitarias
+====================
+Lo más fácil: copia los logos en la carpeta assets/patrocinadores (PNG, JPG, WEBP o SVG).
+Entran solos a las vallas, sin lista y sin importar el nombre del archivo. Recarga el juego.
+
+Opcional: aquí (public/publicidad) también puedes poner imágenes y escribir sus nombres en lista.json:
+   ["marca1.png", "marca2.png"]

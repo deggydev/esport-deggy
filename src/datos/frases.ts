@@ -1,0 +1,81 @@
+// Frases del narrador. {j} jugador, {j2} otro jugador, {e} equipo, {r} rival, {m} marcador, {est} estadio, {min} minuto.
+// Español peruano, con las muletillas del narrador ("¿ya?", "o sea", "señores").
+export const FRASES: Record<string, string[]> = {
+  bienvenida: [
+    '¡Muy buenas, amigos! Bienvenidos al {est}. Hoy se enfrentan {e} y {r}. ¡Partidazo, señores!',
+    '¡Qué tal, qué tal, amigos! Estamos en el {est}, lleno total. {e} contra {r}, ¡no se lo pierdan!',
+  ],
+  bienvenida_lluvia: [
+    '¡Buenas, amigos! Llueve en el {est}, ¿ya? La cancha está pesadita. {e} contra {r}.',
+  ],
+  bienvenida_noche: [
+    '¡Buenas noches, amigos! Bajo las luces del {est}, {e} recibe a {r}.',
+  ],
+  sorteo: ['Ahí van los capitanes al sorteo con el árbitro.', 'Moneda al aire... a ver quién elige.'],
+  reloj: ['El árbitro mira su reloj, todo listo.', 'Revisa la hora el juez, ¿ya? Estamos por empezar.'],
+  inicio: ['¡Pitazo inicial! Rueda la pelota en el {est}.', '¡Arrancó el partido, señores! ¡Vamos!'],
+  segundo_tiempo: ['¡Arranca el segundo tiempo! {m}.', 'Vuelve a rodar la pelota, segundo tiempo, ¿ya?'],
+  pase: ['{j} para {j2}.', 'Toca {j}, recibe {j2}.', '{j} la abre para {j2}.', 'Buen pase de {j}.'],
+  pase_largo: ['¡Pelotazo largo de {j}!', '¡{j} cambia de frente, qué visión!', 'Balón largo buscando a {j2}.'],
+  pase_curva: ['¡Qué pase bombeado de {j}, por encima de todos!', '¡{j} la levanta con efecto para {j2}!'],
+  finta: ['¡Qué finta de {j}! Lo dejó parado.', '¡Uy, la bicicleta de {j}! ¡Se lo comió!', '¡Amague de {j}, se va solo!'],
+  lujo_bicicleta: ['¡La bicicleta de {j}! ¡Lo mareó!', '¡Bicicleta, bicicleta! ¡{j} lo deja sentado!'],
+  lujo_elastica: ['¡Qué elástica de {j}, señores! ¡De otro planeta!', '¡Elástica de {j}! ¡Lo dejó mirando el cielo!'],
+  lujo_ruleta: ['¡La ruleta de {j}! ¡Se dio la vuelta con pelota y todo!', '¡Giro de {j}, se lo sacó de encima!'],
+  lujo_huacha: ['¡Huachaaa! ¡{j} se la pasó por entre las piernas!', '¡Qué huacha de {j}! ¡Humillación total!'],
+  lujo_autopase: ['¡Se la toca larga {j} y se va!', '¡Autopase de {j}, pura velocidad!'],
+  lujo_falla: ['Uy, quiso lucirse {j} y se le fue larga.', 'Intentó la jugada {j}, pero no le salió.'],
+  barrida_ok: ['¡Qué barrida de {j}! Limpia, a la pelota.', '¡Carretilla de {j}, la recupera!', '¡Ahí cortó {j}, buenísimo!'],
+  quite: ['{j} le roba la pelota.', 'Recupera {j}.', '¡Bien {j}, la quitó!'],
+  peligro: ['¡Ojo, ojo, que llega {j}!', '¡Se viene {e}, peligro!', '¡Cuidado, {j} encara al área!'],
+  tiro: ['¡Remate de {j}!', '¡Le pega {j}!', '¡Disparo de {j}!'],
+  tiro_fuera: ['¡Uy, afuera! Cerquita, ¿ah?', '¡Se fue desviado, por poquito!', 'Remate de {j}, pero se va afuera.'],
+  atajada: ['¡Atajadón de {j}!', '¡Qué manos, {j}! ¡La sacó!', '¡Vuela {j} y la saca, señores!'],
+  atrapa: ['Segura {j}, la agarra.', 'Tranquilo {j}, se queda con la pelota.'],
+  poste: ['¡En el palo! ¡Uff, se salvó!', '¡La pelota pegó en el poste, señores!'],
+  gol: [
+    '¡Gooool! ¡Gol de {j}! ¡Qué golazo, señores!',
+    '¡Gooooool! ¡{j}, {j}! ¡La mandó a guardar!',
+    '¡Gol, gol, gol! ¡{j} para {e}! ¡Qué locura!',
+  ],
+  gol_marcador: ['{m}. ¡Así va el partido!', 'Ahora es {m}, ¿ya?'],
+  autogol: ['¡Uy, en contra! ¡Autogol de {j}! Qué mala suerte.'],
+  dolor: ['Se queda en el piso {j}, le dolió esa entrada.', 'Ay, ay, {j} se agarra la pierna, está sufriendo.', 'Uy, {j} no se levanta, ojalá no sea nada.'],
+  falta: ['¡Falta! Pita el árbitro.', 'Falta de {j}, ahí la cobra el juez.', '¡Fuerte la entrada de {j}! Falta.'],
+  amarilla: ['¡Tarjeta amarilla para {j}!', 'Amonestado {j}, ¿ya? Que tenga cuidado.'],
+  roja: ['¡Roja! ¡Expulsado {j}! Se queda con uno menos {e}.'],
+  corner: ['Tiro de esquina para {e}.', 'Córner para {e}, ¡ojo con el cabezazo!'],
+  lateral: ['Saque lateral para {e}.'],
+  saque_arco: ['Saque de arco.'],
+  tiro_libre: ['Tiro libre para {e}. Se para {j} frente a la pelota.', 'Tiro libre peligroso, ¿ya? {j} lo va a patear.'],
+  penal: ['¡Penal! ¡El árbitro cobra penal para {e}!', '¡Penal, señores! ¡Penal clarito!'],
+  penal_lista: ['{j} acomoda la pelota... silencio en el estadio.'],
+  penal_atajado: ['¡Lo atajó! ¡{j} adivinó la esquina!'],
+  penal_fuera: ['¡Lo botó! ¡El penal se fue afuera!'],
+  centro: ['¡Centro de {j} al área!', '¡Mete el centro {j}, buscando a {j2}!', '¡Ahí va el centro, atención en el área!'],
+  cabezazo: ['¡Cabezazo de {j}!', '¡Se elevó {j} y la cabeceó!'],
+  lluvia_inicio: ['Empieza a llover, amigos. La pelota va a patinar, ¿ya?', '¡Se largó la lluvia en el {est}!'],
+  lluvia_sigue: ['Con la cancha mojada la pelota corre rapidísimo.', 'Ojo con los resbalones, el césped está mojadazo.'],
+  tormenta: ['¡Uy, se puso feo! Tormenta con relámpagos, señores.'],
+  nieve: ['¡Está nevando, señores! Algo que no se ve todos los días en el {est}.', '¡Cae nieve sobre la cancha! Esto se pone bravo.'],
+  nieve_sigue: ['La cancha está blanquita, la pelota frena en la nieve.', 'Sigue nevando y los jugadores botan vapor.'],
+  aguanieve: ['Ahora cae aguanieve, señores: lluvia con nieve. Un frío que corta.', 'Sube un poquito la temperatura y la nieve se vuelve aguanieve.'],
+  luces: ['¡Se encienden las luces del {est}! Ahora sí se ve todo clarito.', 'Prendieron los reflectores, la cancha brilla.'],
+  para_nieve: ['Dejó de nevar, pero la cancha sigue blanquita.', 'Paró la nieve, el cielo sigue cerrado.'],
+  sale_sol: ['Se abre un poquito el cielo y asoma el sol.', 'Salió un ratito el sol, ¿ya?'],
+  despeja: ['Ya paró la lluvia, ¿ya? El cielo sigue gris.', 'Dejó de llover, señores, pero la cancha sigue mojada.'],
+  medio_tiempo: ['¡Final del primer tiempo! {m}.', 'Se van al descanso, {m}.'],
+  final: ['¡Final del partido! {m}. ¡Qué partidazo, amigos!', '¡Terminó! {m}. Gracias por acompañarnos.'],
+  relleno: [
+    '{e} maneja la pelota, la mueve con paciencia.',
+    'Partido intenso, ¿ya? Ninguno se guarda nada.',
+    'O sea, qué ritmo tiene este partido.',
+    'La hinchada no para de alentar.',
+  ],
+};
+
+// Plantilla de presentación del equipo (se arma con los nombres).
+export function presentacion(equipo: string, por: string, defs: string[], meds: string[], dels: string[]): string {
+  const lista = (a: string[]) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0] ?? '');
+  return `Así forma ${equipo}: en el arco, ${por}; en la defensa, ${lista(defs)}; en el medio, ${lista(meds)}; y adelante, ${lista(dels)}.`;
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.log
+.vite/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.vscode/
+.idea/
+
+# fuentes crudas de Mixamo (~800 MB, no se usan en el juego y su licencia no permite repartirlas sueltas)
+assets/mixamo/
+# copias automáticas de Blender
+*.blend1

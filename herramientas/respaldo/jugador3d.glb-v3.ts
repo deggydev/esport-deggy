@@ -1,0 +1,930 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as clonarConHuesos } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Apariencia, Uniforme } from '../datos/tipos';
+import { PIELES, COLORES_CABELLO, COLORES_ACCESORIO, COLORES_BOTINES } from '../datos/apariencia';
+import { mat, caja, texturaCanvas } from '../nucleo/motor';
+import { texturaCara } from './cara';
+import { hex, aclarar } from '../nucleo/util';
+
+// Estados de pose (números para poder grabarlos en la repetición).
+export const POSE = {
+  normal: 0, patada: 1, barrida: 2, caido: 3, cabezazo: 4, estirada: 5, celebra: 6, listo: 7,
+  lateral: 8, pito: 9, reloj: 10, senala: 11, atajada: 12, moneda: 13, aplauso: 14, rodillas: 15, tarjeta: 16, finta: 17, bicicleta: 18, dolor: 19,
+  avion: 20, cielo: 21, giro: 22, puno: 23, baile: 24, abrazo: 25,
+} as const;
+
+export interface Pose {
+  estado: number;
+  t: number; // tiempo dentro del estado
+  fase: number; // ciclo de carrera
+  vel: number; // m/s
+  lado: number; // pierna o lado de la estirada (-1 / 1)
+  salto: number; // altura del cuerpo
+}
+
+export const poseNueva = (): Pose => ({ estado: POSE.normal, t: 0, fase: 0, vel: 0, lado: 1, salto: 0 });
+
+const N = 18; // articulaciones animadas
+const GEO_ESFERA = new THREE.SphereGeometry(1, 14, 12);
+const GEO_ESFERA_CUAD = new THREE.SphereGeometry(1, 6, 6);
+const GEO_CIL = new THREE.CylinderGeometry(1, 1, 1, 8);
+const GEO_ANILLO = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
+const GEO_ESFERA_FINA = new THREE.SphereGeometry(1, 18, 14);
+
+// Materiales con sombreado suave (sin facetas), compartidos por color.
+const matsSuaves = new Map<string, THREE.MeshLambertMaterial>();
+function suave(color: number, brillo = false): THREE.MeshLambertMaterial {
+  const k = color + (brillo ? 'b' : '');
+  let m = matsSuaves.get(k);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color });
+    if (brillo) m.emissive.setHex(0x000000);
+    matsSuaves.set(k, m);
+  }
+  return m;
+}
+const geos = new Map<string, THREE.BufferGeometry>();
+function geo(k: string, f: () => THREE.BufferGeometry) {
+  let g = geos.get(k);
+  if (!g) { g = f(); geos.set(k, g); }
+  return g;
+}
+function capsula(r: number, largo: number, m: THREE.Material, x = 0, y = 0, z = 0) {
+  const me = new THREE.Mesh(geo(`cap${r}:${largo}`, () => new THREE.CapsuleGeometry(r, largo, 4, 12)), m);
+  me.position.set(x, y, z);
+  return me;
+}
+function tronco(rArriba: number, rAbajo: number, alto: number, m: THREE.Material, x = 0, y = 0, z = 0) {
+  const me = new THREE.Mesh(geo(`tr${rArriba}:${rAbajo}:${alto}`, () => new THREE.CylinderGeometry(rArriba, rAbajo, alto, 14)), m);
+  me.position.set(x, y, z);
+  return me;
+}
+// Luminosidad aproximada de un color (0 oscuro, 1 claro).
+const luz = (c: number) => (((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114) / 255;
+
+// Camiseta que envuelve el torso: adelante escudo y número; atrás apellido y número; paneles a los costados.
+function texCamisetaEnvolvente(u: Uniforme, numero: number | null, apellido: string): THREE.CanvasTexture {
+  const W = 512, H = 256;
+  return texturaCanvas(W, H, (c) => {
+    c.fillStyle = hex(u.camiseta);
+    c.fillRect(0, 0, W, H);
+    // pliegues suaves de la tela
+    for (let i = 0; i < 14; i++) {
+      c.fillStyle = i % 2 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.03)';
+      c.fillRect(0, 20 + i * 17, W, 9);
+    }
+    // paneles laterales (costados = u 0.25 y 0.75)
+    c.fillStyle = hex(u.detalle);
+    for (const x of [W * 0.25, W * 0.75]) c.fillRect(x - 12, 0, 24, H);
+    c.fillStyle = hex(aclarar(u.camiseta, -25));
+    c.fillRect(0, H - 14, W, 14); // basta
+    c.fillStyle = hex(u.detalle);
+    c.fillRect(0, 0, W, 7); // borde del cuello
+    if (numero === null) return;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const fx = W / 2; // centro del pecho
+    // escudo al lado del corazón
+    c.fillStyle = hex(u.detalle);
+    c.beginPath();
+    c.moveTo(fx + 44, 46); c.lineTo(fx + 66, 46); c.lineTo(fx + 66, 64); c.lineTo(fx + 55, 74); c.lineTo(fx + 44, 64); c.closePath();
+    c.fill();
+    c.fillStyle = hex(u.numero);
+    c.font = '30px Bungee, sans-serif';
+    c.fillText(String(numero), fx - 52, 60);
+    // espalda: el centro cae en el borde de la textura, se dibuja en los dos extremos
+    for (const bx of [0, W]) {
+      c.font = '600 22px "Chakra Petch", sans-serif';
+      c.fillText(apellido.toUpperCase().slice(0, 12), bx, 44);
+      c.font = '92px Bungee, sans-serif';
+      c.fillText(String(numero), bx, 140);
+    }
+  });
+}
+
+function texShortLados(u: Uniforme): THREE.CanvasTexture {
+  return texturaCanvas(128, 64, (c) => {
+    c.fillStyle = hex(u.short);
+    c.fillRect(0, 0, 128, 64);
+    c.fillStyle = hex(u.detalle);
+    for (const x of [32, 96]) c.fillRect(x - 4, 0, 8, 64);
+    c.fillRect(0, 0, 128, 5); // pretina
+  });
+}
+
+let texSombra: THREE.CanvasTexture | null = null;
+function sombraTex() {
+  if (!texSombra) {
+    texSombra = texturaCanvas(64, 64, (c) => {
+      c.fillStyle = 'rgba(0,0,0,0.42)';
+      c.beginPath();
+      c.arc(32, 32, 28, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(0,0,0,0.25)';
+      c.beginPath();
+      c.arc(32, 32, 31, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+  return texSombra;
+}
+const MAT_SOMBRA = () => new THREE.MeshBasicMaterial({ map: sombraTex(), transparent: true, depthWrite: false });
+const GEO_PLANO = new THREE.PlaneGeometry(1, 1);
+
+// Casquete de esfera abierto por delante (para que el cabello no tape la cara).
+function casco(r: number, abiertoFrente: number, theta: number, m: THREE.Material): THREE.Mesh {
+  const g = new THREE.SphereGeometry(r, 24, 12, Math.PI / 2 + abiertoFrente, Math.PI * 2 - abiertoFrente * 2, 0, theta);
+  return new THREE.Mesh(g, m);
+}
+
+function texCamiseta(u: Uniforme, numero: number | null, apellido: string, espalda: boolean): THREE.CanvasTexture {
+  return texturaCanvas(128, 128, (c) => {
+    c.fillStyle = hex(u.camiseta);
+    c.fillRect(0, 0, 128, 128);
+    c.fillStyle = hex(u.detalle);
+    c.fillRect(0, 0, 128, 8); // cuello
+    if (numero === null) return;
+    c.fillStyle = hex(u.numero);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    if (espalda) {
+      c.font = '600 15px "Chakra Petch", sans-serif';
+      c.fillText(apellido.toUpperCase().slice(0, 11), 64, 26);
+      c.font = '64px Bungee, sans-serif';
+      c.fillText(String(numero), 64, 78);
+    } else {
+      c.font = '30px Bungee, sans-serif';
+      c.fillText(String(numero), 84, 50);
+      c.fillStyle = hex(u.detalle);
+      c.fillRect(30, 34, 18, 20); // escudo simple
+    }
+  });
+}
+
+// ---- Cuerpo con esqueleto hecho en Blender (herramientas/blender/jugador.py → public/modelos/jugador.glb)
+let plantilla: THREE.Object3D | null = null;
+const NOMBRES_HUESOS = ['cadera', 'torso', 'cabeza', 'hL', 'cL', 'manoL', 'hR', 'cR', 'manoR', 'mL', 'rL', 'mR', 'rR'] as const;
+type NombreHueso = (typeof NOMBRES_HUESOS)[number];
+
+// Se llama una vez al arrancar; si falla, los jugadores se arman con piezas como antes.
+export async function cargarModeloJugador(): Promise<boolean> {
+  try {
+    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/jugador.glb`);
+    plantilla = gltf.scene;
+    return true;
+  } catch (e) {
+    console.warn('Sin modelo GLB del jugador, se usan las piezas', e);
+    return false;
+  }
+}
+
+interface Hueso {
+  b: THREE.Bone;
+  quietoPos: THREE.Vector3;
+  wInvPadre: THREE.Quaternion; // orientación de reposo del padre (invertida)
+  w: THREE.Quaternion; // orientación de reposo propia
+}
+
+// Cabeza del modelo de Blender: algo más chica y baja que la esfera (proporción de futbolista, cuello corto)
+const ESC_CABEZA_GLB = 0.84;
+const Y_CABEZA_GLB = 0.095;
+
+const qTmp = new THREE.Quaternion();
+const eTmp = new THREE.Euler();
+// Rota el hueso como si fuera un grupo sin rotación de reposo (así sirven las mismas poses): q = Wpadre⁻¹ · R · W
+function girar(h: Hueso, x: number, y: number, z: number) {
+  qTmp.setFromEuler(eTmp.set(x, y, z));
+  h.b.quaternion.copy(h.wInvPadre).multiply(qTmp).multiply(h.w);
+}
+
+export interface OpcionesModelo {
+  ap: Apariencia;
+  uni: Uniforme;
+  numero: number | null;
+  apellido: string;
+  arquero?: boolean;
+  arbitro?: boolean;
+}
+
+export class Modelo3D {
+  raiz = new THREE.Group(); // en el piso (x, 0, z)
+  cuerpo = new THREE.Group(); // sube con el salto
+  private cadera = new THREE.Group();
+  private torso = new THREE.Group();
+  cabeza = new THREE.Group();
+  private hL = new THREE.Group();
+  private hR = new THREE.Group();
+  private cL = new THREE.Group();
+  private cR = new THREE.Group();
+  private mL = new THREE.Group();
+  private mR = new THREE.Group();
+  private rL = new THREE.Group();
+  private rR = new THREE.Group();
+  manoR = new THREE.Group();
+  manoL = new THREE.Group();
+  sombra: THREE.Mesh;
+  private actual = new Float32Array(N);
+  private meta = new Float32Array(N);
+  private texCara: THREE.CanvasTexture | null = null;
+  private cabezaMalla!: THREE.Object3D;
+  private pelo = new THREE.Group();
+  private escCabeza = [0.106, 0.128, 0.117];
+  private huesos: Record<NombreHueso, Hueso> | null = null;
+  private piezasPelo: Map<string, THREE.Object3D> | null = null;
+  private peloGLB = new THREE.Group();
+  op: OpcionesModelo;
+
+  constructor(op: OpcionesModelo) {
+    this.op = op;
+    this.raiz.add(this.cuerpo);
+    this.sombra = new THREE.Mesh(GEO_PLANO, MAT_SOMBRA());
+    this.sombra.rotation.x = -Math.PI / 2;
+    this.sombra.position.y = 0.02;
+    this.sombra.scale.set(1.1, 1.1, 1);
+    this.raiz.add(this.sombra);
+    this.construir();
+  }
+
+  private construir() {
+    const { ap, uni } = this.op;
+    const arq = !!this.op.arquero;
+    const piel = suave(PIELES[ap.piel] ?? PIELES[3]);
+    const camiseta = suave(uni.camiseta);
+    const detalle = suave(uni.detalle);
+    const short = suave(uni.short);
+    const medias = suave(uni.medias);
+    const colBotin = COLORES_BOTINES[ap.botines] ?? 0x111111;
+    const botin = suave(colBotin, true);
+    const acento = suave(luz(colBotin) > 0.55 ? 0x15171c : 0xf4f4ee, true);
+    const suela = suave(luz(colBotin) > 0.55 ? 0x2a2a2a : 0xe9e9e9, true);
+    const w = ap.contextura;
+    this.cuerpo.scale.setScalar(ap.altura);
+    if (plantilla) {
+      const guante = suave(aclarar(uni.camiseta, 70));
+      const texCam = texCamisetaEnvolvente(uni, this.op.numero, this.op.apellido);
+      texCam.flipY = false; // UV de glTF
+      texCam.wrapS = THREE.RepeatWrapping; // la espalda cae en la costura
+      const mats: Record<string, THREE.Material> = {
+        camiseta: new THREE.MeshLambertMaterial({ map: texCam }), manga: camiseta, short, medias, piel,
+        brazo: arq ? camiseta : piel, mano: arq ? guante : piel, detalle, botin, suela, acento,
+      };
+      this.construirGLB(plantilla, mats, w);
+      return;
+    }
+
+    // ---- cadera y short
+    this.cadera.position.y = 0.95;
+    this.cuerpo.add(this.cadera);
+    const texShort = texShortLados(uni);
+    const shortCuerpo = new THREE.Mesh(geo('short', () => new THREE.CylinderGeometry(1, 1.06, 1, 16, 1, false, Math.PI)), [new THREE.MeshLambertMaterial({ map: texShort }), short, short]);
+    shortCuerpo.scale.set(0.205 * w, 0.22, 0.13);
+    shortCuerpo.position.y = -0.05;
+    this.cadera.add(shortCuerpo);
+
+    // ---- torso con camiseta envolvente
+    this.torso.position.y = 0.05;
+    this.cadera.add(this.torso);
+    const tex = texCamisetaEnvolvente(uni, this.op.numero, this.op.apellido);
+    const torsoM = new THREE.Mesh(geo('torso', () => new THREE.CylinderGeometry(1, 0.84, 1, 18, 1, false, Math.PI)), [new THREE.MeshLambertMaterial({ map: tex }), camiseta, camiseta]);
+    torsoM.scale.set(0.215 * w, 0.54, 0.128);
+    torsoM.position.y = 0.29;
+    this.torso.add(torsoM);
+    // pecho y hombros redondeados
+    const pecho = new THREE.Mesh(GEO_ESFERA_FINA, camiseta);
+    pecho.scale.set(0.2 * w, 0.1, 0.115);
+    pecho.position.set(0, 0.5, 0.004);
+    this.torso.add(pecho);
+    for (const s of [-1, 1]) {
+      const hom = new THREE.Mesh(GEO_ESFERA_FINA, camiseta);
+      hom.scale.set(0.07, 0.06, 0.072);
+      hom.position.set(s * 0.215 * w, 0.505, 0);
+      this.torso.add(hom);
+    }
+    // cuello de la camiseta y cuello
+    const cuelloCam = new THREE.Mesh(geo('cuelloCam', () => new THREE.TorusGeometry(0.062, 0.014, 6, 18)), detalle);
+    cuelloCam.rotation.x = Math.PI / 2;
+    cuelloCam.position.y = 0.585;
+    this.torso.add(cuelloCam);
+    this.torso.add(tronco(0.052, 0.058, 0.12, piel, 0, 0.63, 0));
+
+    // ---- cabeza (un poco más chica: proporción de adulto)
+    this.cabeza.position.y = 0.66;
+    this.torso.add(this.cabeza);
+    this.texCara = texturaCara(ap);
+    const g = ap.rostro === 'cuadrado' ? GEO_ESFERA_CUAD : GEO_ESFERA_FINA;
+    this.cabezaMalla = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.texCara }));
+    const e0 = { ovalado: [0.118, 0.142, 0.13], redondo: [0.128, 0.134, 0.132], cuadrado: [0.132, 0.145, 0.135], alargado: [0.11, 0.152, 0.126] }[ap.rostro];
+    const esc = e0.map((v) => v * 0.9);
+    this.escCabeza = esc;
+    this.cabezaMalla.scale.set(esc[0], esc[1], esc[2]);
+    this.cabezaMalla.position.y = 0.11;
+    this.cabeza.add(this.cabezaMalla);
+    for (const s of [-1, 1]) {
+      const oreja = new THREE.Mesh(GEO_ESFERA_FINA, piel);
+      oreja.scale.set(0.014, 0.028, 0.018);
+      oreja.position.set(s * esc[0] * 0.98, 0.105, -0.005);
+      this.cabeza.add(oreja);
+    }
+    this.cabeza.add(this.pelo);
+    this.armarPelo();
+
+    // ---- brazos (el arquero usa manga larga y guantes)
+    for (const [hombro, codo, mano, s] of [[this.hL, this.cL, this.manoL, -1], [this.hR, this.cR, this.manoR, 1]] as const) {
+      hombro.position.set(s * 0.25 * w, 0.5, 0);
+      this.torso.add(hombro);
+      hombro.add(tronco(0.066, 0.058, 0.17, camiseta, 0, -0.07, 0)); // manga
+      if (!arq) hombro.add(tronco(0.06, 0.06, 0.024, detalle, 0, -0.155, 0)); // puño de la manga
+      hombro.add(capsula(0.044, 0.1, arq ? camiseta : piel, 0, -0.2, 0));
+      codo.position.y = -0.27;
+      hombro.add(codo);
+      codo.add(capsula(0.039, 0.16, arq ? camiseta : piel, 0, -0.12, 0));
+      mano.position.y = -0.27;
+      codo.add(mano);
+      const m = new THREE.Mesh(GEO_ESFERA_FINA, arq ? suave(aclarar(uni.camiseta, 70)) : piel);
+      if (arq) m.scale.set(0.06, 0.075, 0.042);
+      else m.scale.set(0.038, 0.052, 0.028);
+      m.position.y = -0.03;
+      mano.add(m);
+    }
+
+    // ---- piernas: short, muslo, media con banda y chimpún con suela
+    for (const [muslo, rodilla, s] of [[this.mL, this.rL, -1], [this.mR, this.rR, 1]] as const) {
+      muslo.position.set(s * 0.105 * w, -0.08, 0);
+      this.cadera.add(muslo);
+      muslo.add(tronco(0.086, 0.092, 0.2, short, 0, -0.07, 0));
+      muslo.add(tronco(0.093, 0.093, 0.02, detalle, 0, -0.17, 0)); // ribete del short
+      muslo.add(capsula(0.066, 0.18, piel, 0, -0.28, 0));
+      rodilla.position.y = -0.43;
+      muslo.add(rodilla);
+      rodilla.add(capsula(0.053, 0.27, medias, 0, -0.19, 0));
+      const pantorrilla = new THREE.Mesh(GEO_ESFERA_FINA, medias);
+      pantorrilla.scale.set(0.058, 0.1, 0.06);
+      pantorrilla.position.set(0, -0.13, -0.012);
+      rodilla.add(pantorrilla);
+      rodilla.add(tronco(0.057, 0.057, 0.022, detalle, 0, -0.02, 0)); // banda de la media
+      // chimpún
+      const zap = new THREE.Mesh(GEO_ESFERA_FINA, botin);
+      zap.scale.set(0.054, 0.042, 0.128);
+      zap.position.set(0, -0.418, 0.045);
+      rodilla.add(zap);
+      const talon = new THREE.Mesh(GEO_ESFERA_FINA, botin);
+      talon.scale.set(0.052, 0.05, 0.06);
+      talon.position.set(0, -0.41, -0.035);
+      rodilla.add(talon);
+      rodilla.add(caja(0.096, 0.016, 0.25, suela, 0, -0.452, 0.045));
+      const franja = caja(0.112, 0.014, 0.075, acento, 0, -0.412, 0.02);
+      franja.rotation.x = -0.35;
+      rodilla.add(franja);
+    }
+
+    // todo proyecta sombra real
+    this.cuerpo.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  }
+
+  private construirGLB(base: THREE.Object3D, mats: Record<string, THREE.Material>, w: number) {
+    const malla = clonarConHuesos(base);
+    // la cabeza modelada viene suelta en el GLB: se saca para colgarla del hueso
+    const cabezaGLB = malla.getObjectByName('Cabeza');
+    cabezaGLB?.removeFromParent();
+    // peinados y barbas: se guardan aparte y se usa solo el que corresponde
+    const piezas = new Map<string, THREE.Object3D>();
+    for (const o of [...malla.children]) {
+      if (/^(pelo|barba)_/.test(o.name)) {
+        piezas.set(o.name, o);
+        o.removeFromParent();
+      }
+    }
+    // más o menos ancho según la contextura (la cabeza se compensa para no deformarla)
+    const ancho = 1 + (w - 1) * 0.8;
+    this.cuerpo.add(malla);
+    malla.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isMesh) return;
+      const nombre = (Array.isArray(m.material) ? m.material[0] : m.material).name;
+      m.material = mats[nombre] ?? mats.piel;
+      m.castShadow = true;
+      m.frustumCulled = false; // la caja de reposo no cubre al jugador tirado en el piso
+    });
+    malla.updateMatrixWorld(true);
+    const huesos = {} as Record<NombreHueso, Hueso>;
+    const invRaiz = malla.matrixWorld.clone().invert();
+    const mTmp = new THREE.Matrix4();
+    const orient = (o: THREE.Object3D) => {
+      const q = new THREE.Quaternion();
+      mTmp.multiplyMatrices(invRaiz, o.matrixWorld).decompose(new THREE.Vector3(), q, new THREE.Vector3());
+      return q;
+    };
+    // El modelo viene con los brazos en A: para las poses se usa la orientación "virtual" del brazo colgando
+    let aPose = 0;
+    // se deja el brazo algo separado del cuerpo (como las figuras de futbolistas) y así el hombro casi no se deforma
+    malla.traverse((o) => { if (typeof o.userData.apose_grados === 'number') aPose = THREE.MathUtils.degToRad(Math.max(0, o.userData.apose_grados - 9)); });
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const virtual = (o: THREE.Object3D) => {
+      const q = orient(o);
+      const lado = /^(hL|cL|manoL)$/.test(o.name) ? -1 : /^(hR|cR|manoR)$/.test(o.name) ? 1 : 0;
+      return lado ? new THREE.Quaternion().setFromAxisAngle(zAxis, -lado * aPose).multiply(q) : q;
+    };
+    for (const n of NOMBRES_HUESOS) {
+      const b = malla.getObjectByName(n) as THREE.Bone;
+      huesos[n] = { b, quietoPos: b.position.clone(), w: virtual(b), wInvPadre: virtual(b.parent!).invert() };
+    }
+    this.huesos = huesos;
+    malla.scale.x = ancho;
+    // la cabeza (cara pintada y pelo) y las manos cuelgan de sus huesos, enderezadas
+    const colgar = (g: THREE.Object3D, h: Hueso, compensarAncho: boolean) => {
+      const ancla = new THREE.Group();
+      ancla.quaternion.copy(h.w).invert();
+      if (compensarAncho) ancla.scale.set(1 / ancho, 1, 1);
+      h.b.add(ancla);
+      ancla.add(g);
+    };
+    colgar(this.cabeza, huesos.cabeza, true);
+    colgar(this.manoL, huesos.manoL, false);
+    colgar(this.manoR, huesos.manoR, false);
+    this.texCara = texturaCara(this.op.ap);
+    const ap = this.op.ap;
+    const e0 = { ovalado: [0.118, 0.142, 0.13], redondo: [0.128, 0.134, 0.132], cuadrado: [0.132, 0.145, 0.135], alargado: [0.11, 0.152, 0.126] }[ap.rostro];
+    const esc = e0.map((v) => v * (cabezaGLB ? ESC_CABEZA_GLB : 0.9));
+    this.escCabeza = esc;
+    if (cabezaGLB) {
+      // cabeza con forma (mandíbula, nariz, cejas, orejas); la UV es la de la esfera, así la cara cae igual
+      this.texCara.flipY = false;
+      const matCara = new THREE.MeshLambertMaterial({ map: this.texCara });
+      cabezaGLB.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.material = (m.material as THREE.Material).name === 'cara' ? matCara : mats.piel;
+      });
+      cabezaGLB.quaternion.identity();
+      cabezaGLB.add(this.peloGLB);
+      this.piezasPelo = piezas;
+      this.cabezaMalla = cabezaGLB;
+    } else {
+      const g = ap.rostro === 'cuadrado' ? GEO_ESFERA_CUAD : GEO_ESFERA_FINA;
+      this.cabezaMalla = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.texCara }));
+      for (const s of [-1, 1]) {
+        const oreja = new THREE.Mesh(GEO_ESFERA_FINA, mats.piel);
+        oreja.scale.set(0.014, 0.028, 0.018);
+        oreja.position.set(s * esc[0] * 0.98, 0.105, -0.005);
+        this.cabeza.add(oreja);
+      }
+    }
+    this.cabezaMalla.scale.set(esc[0], esc[1], esc[2]);
+    this.cabezaMalla.position.set(0, cabezaGLB ? Y_CABEZA_GLB : 0.11, 0);
+    this.cabeza.add(this.cabezaMalla);
+    this.cabeza.add(this.pelo);
+    this.armarPelo();
+    this.cabeza.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  }
+
+  private armarPelo() {
+    const { ap } = this.op;
+    this.pelo.clear();
+    const m = suave(COLORES_CABELLO[ap.colorCabello] ?? 0x141210);
+    const r = 0.142;
+    const cy = 0.13;
+    // el cabello se arma a la escala de la cabeza original y se ajusta a la actual
+    // con la cabeza modelada (cráneo más lleno que la esfera) el cabello va un poco más grande
+    const ep = plantilla ? 0.97 * (ESC_CABEZA_GLB / 0.9) : 0.9;
+    this.pelo.scale.setScalar(ep);
+    this.pelo.position.y = (plantilla ? Y_CABEZA_GLB : 0.11) - 0.13 * ep;
+    const add = (o: THREE.Object3D) => this.pelo.add(o);
+    if (this.piezasPelo) {
+      // peinado y barba modelados en Blender (en las unidades de la cabeza; la de tres días queda pintada)
+      this.peloGLB.clear();
+      for (const n of [`pelo_${ap.cabello}`, `barba_${ap.barba}`]) {
+        const pieza = this.piezasPelo.get(n);
+        if (!pieza) continue;
+        const c = pieza.clone();
+        c.position.set(0, 0, 0);
+        c.quaternion.identity();
+        c.scale.set(1, 1, 1);
+        c.traverse((o) => {
+          if (!(o as THREE.Mesh).isMesh) return;
+          (o as THREE.Mesh).material = m;
+          o.castShadow = true;
+        });
+        this.peloGLB.add(c);
+      }
+    } else {
+      // barba en 3D (la de tres días y el bigote quedan pintados en la cara)
+      const zonaBarba: Record<string, [number, number, number]> = { completa: [0.95, 0.56, 0.9], candado: [0.42, 0.66, 0.9], chivo: [0.22, 0.74, 0.92] };
+      const zb = zonaBarba[ap.barba];
+      if (zb) {
+        const [abre, t0, t1] = zb;
+        const gb = new THREE.SphereGeometry(1.04, 20, 10, Math.PI / 2 - abre, abre * 2, Math.PI * t0, Math.PI * (t1 - t0));
+        const barba = new THREE.Mesh(gb, m);
+        const e = this.escCabeza.map((v) => v / 0.9);
+        barba.scale.set(e[0], e[1], e[2]);
+        barba.position.y = cy;
+        add(barba);
+      }
+      const cap = (abierto = 0.0, theta = Math.PI * 0.42) => {
+        const c = casco(r, abierto, theta, m);
+        c.position.set(0, cy + 0.008, -0.004);
+        add(c);
+        return c;
+      };
+      const bolita = (x: number, y: number, z: number, s: number) => {
+        const b = new THREE.Mesh(GEO_ESFERA, m);
+        b.scale.setScalar(s);
+        b.position.set(x, y, z);
+        add(b);
+      };
+      switch (ap.cabello) {
+        case 'calvo':
+        case 'rapado':
+          break;
+        case 'corto':
+          cap(0, Math.PI * 0.36);
+          break;
+        case 'peinado': {
+          cap(0, Math.PI * 0.38);
+          const t = caja(0.2, 0.05, 0.2, m, 0.03, cy + 0.13, 0.02);
+          t.rotation.z = -0.2;
+          add(t);
+          break;
+        }
+        case 'flequillo':
+          cap(0, Math.PI * 0.38);
+          add(caja(0.2, 0.06, 0.05, m, 0.01, cy + 0.085, 0.115));
+          break;
+        case 'rulos':
+          cap(0, Math.PI * 0.4);
+          for (let i = 0; i < 9; i++) {
+            const a = (i / 9) * Math.PI * 2;
+            bolita(Math.cos(a) * 0.1, cy + 0.11 + (i % 2) * 0.02, Math.sin(a) * 0.09 - 0.01, 0.045);
+          }
+          break;
+        case 'afro': {
+          const c = casco(r * 1.6, 0.85, Math.PI * 0.62, m);
+          c.position.set(0, cy + 0.04, -0.03);
+          add(c);
+          break;
+        }
+        case 'largo':
+          cap(0, Math.PI * 0.42);
+          add(caja(0.27, 0.3, 0.08, m, 0, cy - 0.1, -0.11));
+          break;
+        case 'cola': {
+          cap(0, Math.PI * 0.45);
+          bolita(0, cy + 0.04, -0.15, 0.035);
+          const cola = new THREE.Mesh(GEO_CIL, m);
+          cola.scale.set(0.035, 0.22, 0.035);
+          cola.position.set(0, cy - 0.06, -0.19);
+          cola.rotation.x = 0.35;
+          add(cola);
+          break;
+        }
+        case 'mono':
+          cap(0, Math.PI * 0.42);
+          bolita(0, cy + 0.15, -0.04, 0.06);
+          break;
+        case 'hippie':
+          cap(0, Math.PI * 0.42);
+          add(caja(0.29, 0.36, 0.09, m, 0, cy - 0.12, -0.1));
+          add(caja(0.06, 0.26, 0.08, m, -0.13, cy - 0.1, 0.0));
+          add(caja(0.06, 0.26, 0.08, m, 0.13, cy - 0.1, 0.0));
+          break;
+        case 'mohicano':
+          add(caja(0.05, 0.08, 0.27, m, 0, cy + 0.14, -0.01));
+          break;
+        case 'trenzas':
+          cap(0, Math.PI * 0.42);
+          for (let i = 0; i < 5; i++) {
+            const t = new THREE.Mesh(GEO_CIL, m);
+            t.scale.set(0.018, 0.24, 0.018);
+            t.position.set(-0.08 + i * 0.04, cy - 0.12, -0.12);
+            t.rotation.x = 0.15;
+            add(t);
+          }
+          break;
+      }
+    }
+    // vincha / cintillo (el hippie siempre lleva vincha)
+    const acc = ap.cabello === 'hippie' && ap.accesorio === 'ninguno' ? 'vincha' : ap.accesorio;
+    if (acc !== 'ninguno') {
+      const v = new THREE.Mesh(GEO_ANILLO, mat(COLORES_ACCESORIO[ap.colorAccesorio] ?? 0xffffff));
+      const alto = acc === 'vincha' ? 0.045 : 0.018;
+      v.scale.set(0.132, alto, 0.138);
+      v.position.y = cy + 0.075;
+      add(v);
+    }
+    // lentes
+    if (ap.lentes !== 'ninguno') {
+      const marco = mat(ap.lentes === 'deportivos' ? 0xff8a1f : 0x161616);
+      const vidrio = new THREE.MeshLambertMaterial({ color: 0x1a2a3a, transparent: true, opacity: 0.55 });
+      const z = plantilla ? 0.134 : 0.124; // la cabeza modelada tiene nariz
+      const ly = cy + (plantilla ? -0.012 : 0); // altura de los ojos
+      if (ap.lentes === 'deportivos') {
+        add(caja(0.2, 0.04, 0.02, vidrio, 0, ly + 0.035, z));
+        add(caja(0.22, 0.012, 0.022, marco, 0, ly + 0.058, z));
+      } else {
+        for (const dx of [-0.045, 0.045]) {
+          const s = ap.lentes === 'redondos' ? 0.038 : 0.045;
+          add(caja(s, 0.034, 0.012, vidrio, dx, ly + 0.035, z));
+          add(caja(s + 0.01, 0.008, 0.016, marco, dx, ly + 0.055, z));
+          add(caja(s + 0.01, 0.006, 0.016, marco, dx, ly + 0.016, z));
+        }
+        add(caja(0.03, 0.006, 0.014, marco, 0, ly + 0.045, z));
+      }
+    }
+  }
+
+  // Cambia la apariencia sin rehacer todo (para el creador de jugador).
+  actualizarApariencia(ap: Apariencia) {
+    this.op.ap = ap;
+    this.cuerpo.clear();
+    this.cadera = new THREE.Group();
+    this.torso = new THREE.Group();
+    this.cabeza = new THREE.Group();
+    this.pelo = new THREE.Group();
+    this.hL = new THREE.Group(); this.hR = new THREE.Group(); this.cL = new THREE.Group(); this.cR = new THREE.Group();
+    this.mL = new THREE.Group(); this.mR = new THREE.Group(); this.rL = new THREE.Group(); this.rR = new THREE.Group();
+    this.manoL = new THREE.Group(); this.manoR = new THREE.Group();
+    this.huesos = null;
+    this.piezasPelo = null;
+    this.peloGLB = new THREE.Group();
+    this.actual.fill(0);
+    this.construir();
+  }
+
+  // Calcula la pose meta y la suaviza (k alto = cambio rápido).
+  posar(p: Pose, dt: number, mirarX = 0) {
+    const m = this.meta;
+    m.fill(0);
+    // índices: 0 caderaX 1 caderaZ 2 caderaY 3 torsoX 4 torsoY 5 cabezaX 6 hLx 7 hLz 8 codoL 9 hRx 10 hRz 11 codoR 12 mLx 13 mLz 14 rodL 15 mRx 16 mRz 17 rodR
+    m[2] = 0.95;
+    m[7] = -0.08;
+    m[10] = 0.08;
+    let k = 16;
+    const correr = Math.min(1, p.vel / 7.5);
+    const s = Math.sin(p.fase);
+    const marcha = (amp: number) => {
+      m[12] = -s * amp;
+      m[15] = s * amp;
+      m[14] = Math.max(0, Math.sin(p.fase + 2.2)) * amp * 1.6 + 0.08;
+      m[17] = Math.max(0, Math.sin(p.fase + 2.2 + Math.PI)) * amp * 1.6 + 0.08;
+      m[6] = s * amp * 0.9;
+      m[9] = -s * amp * 0.9;
+      m[8] = -0.3 - correr * 0.9;
+      m[11] = -0.3 - correr * 0.9;
+      m[3] = correr * 0.22;
+      m[2] = 0.95 - Math.abs(Math.cos(p.fase)) * 0.04 * correr;
+    };
+    const t = p.t;
+    switch (p.estado) {
+      case POSE.normal:
+        if (p.vel > 0.3) marcha(0.25 + correr * 0.65);
+        else {
+          m[3] = 0.04 + Math.sin(performance.now() / 700) * 0.01;
+          m[8] = -0.15;
+          m[11] = -0.15;
+        }
+        break;
+      case POSE.listo: // arquero o defensor esperando
+        marcha(Math.min(0.5, p.vel * 0.12));
+        m[3] = 0.32;
+        m[12] += -0.35; m[15] += -0.35; m[14] += 0.6; m[17] += 0.6;
+        m[2] = 0.86;
+        m[6] = -0.55; m[9] = -0.55; m[7] = -0.35; m[10] = 0.35;
+        m[8] = -0.5; m[11] = -0.5;
+        break;
+      case POSE.patada: {
+        k = 30;
+        const d = 0.42;
+        const q = Math.min(1, t / d);
+        const [mx, rod] = p.lado > 0 ? [15, 17] : [12, 14];
+        const [ox, orod] = p.lado > 0 ? [12, 14] : [15, 17];
+        if (q < 0.4) {
+          m[mx] = 0.8 * (q / 0.4);
+          m[rod] = 1.3 * (q / 0.4);
+        } else {
+          const r = (q - 0.4) / 0.6;
+          m[mx] = 0.8 - 2.2 * Math.min(1, r * 1.5);
+          m[rod] = 1.3 * Math.max(0, 1 - r * 2.5);
+        }
+        m[ox] = -0.15;
+        m[orod] = 0.25;
+        m[3] = -0.12;
+        m[7] = -0.7; m[10] = 0.7;
+        m[6] = p.lado > 0 ? -0.4 : 0.3;
+        m[9] = p.lado > 0 ? 0.3 : -0.4;
+        break;
+      }
+      case POSE.barrida:
+        k = 22;
+        m[0] = -1.15;
+        m[2] = 0.3;
+        m[3] = 0.35;
+        m[15] = -0.35; m[17] = 0.0;
+        m[12] = 0.5; m[14] = 1.5;
+        m[7] = -1.0; m[10] = 0.6; m[6] = -0.5;
+        break;
+      case POSE.dolor: { // de espaldas en el piso, se revuelca agarrándose la pierna
+        k = 8;
+        const r = Math.sin(t * 2.6);
+        m[0] = -1.42;
+        m[1] = r * 0.55;
+        m[2] = 0.18;
+        m[12] = -1.3 - r * 0.25; m[14] = 1.9; // pierna lastimada encogida
+        m[15] = -0.5 + r * 0.35; m[17] = 0.6 + Math.max(0, r) * 0.6; // la otra patalea
+        m[6] = -0.5 - r * 0.12; m[9] = -0.42; m[8] = -0.25; m[11] = -0.3; // manos a la pierna
+        m[7] = 0.25; m[10] = -0.25;
+        m[5] = -0.5 + Math.sin(t * 4.1) * 0.15; // cabeza levantada, quejándose
+        break;
+      }
+      case POSE.caido: {
+        const levantarse = t > 1.1 ? Math.min(1, (t - 1.1) / 0.5) : 0;
+        k = 10;
+        m[0] = -1.45 * (1 - levantarse);
+        m[2] = 0.2 + 0.75 * levantarse;
+        m[12] = -0.4; m[14] = 0.8; m[15] = -0.1; m[17] = 0.3;
+        m[6] = -2.0 * (1 - levantarse); m[9] = -0.4;
+        break;
+      }
+      case POSE.cabezazo: {
+        k = 24;
+        const q = Math.min(1, t / 0.6);
+        m[3] = q < 0.45 ? -0.35 : 0.55;
+        m[5] = q < 0.45 ? -0.3 : 0.4;
+        m[14] = 0.9; m[17] = 0.9; m[12] = -0.3; m[15] = -0.3;
+        m[7] = -1.2; m[10] = 1.2; m[8] = -0.6; m[11] = -0.6;
+        break;
+      }
+      case POSE.estirada: {
+        k = 14;
+        const q = Math.min(1, t / 0.35);
+        m[1] = -p.lado * 1.35 * q;
+        m[2] = 0.95 - 0.4 * q;
+        m[6] = -2.9; m[9] = -2.9;
+        m[7] = -0.25; m[10] = 0.25;
+        m[12] = -0.2; m[15] = 0.2; m[14] = 0.3;
+        break;
+      }
+      case POSE.atajada:
+        m[6] = -1.3; m[9] = -1.3; m[8] = -1.2; m[11] = -1.2; m[7] = 0.3; m[10] = -0.3;
+        m[3] = 0.15;
+        break;
+      case POSE.celebra: {
+        const b = Math.abs(Math.sin(t * 7));
+        m[7] = -2.6; m[10] = 2.6;
+        m[8] = -0.2; m[11] = -0.2;
+        m[2] = 0.95 + b * 0.05;
+        if (p.vel > 0.5) marcha(0.7), (m[7] = -2.6), (m[10] = 2.6), (m[6] = 0), (m[9] = 0);
+        break;
+      }
+      case POSE.rodillas: // celebración de rodillas
+        m[2] = 0.5; m[12] = -1.4; m[15] = -1.4; m[14] = 2.2; m[17] = 2.2;
+        m[3] = -0.35; m[5] = -0.4; m[7] = -2.4; m[10] = 2.4;
+        break;
+      case POSE.lateral: {
+        const q = Math.min(1, t / 0.5);
+        m[6] = -2.9 + q * 1.8; m[9] = -2.9 + q * 1.8;
+        m[8] = -1.4 + q * 1.2; m[11] = -1.4 + q * 1.2;
+        m[3] = -0.2 + q * 0.4;
+        break;
+      }
+      case POSE.pito:
+        m[9] = -1.6; m[11] = -2.1; m[10] = 0.15;
+        break;
+      case POSE.reloj:
+        m[6] = -1.2; m[8] = -1.4; m[7] = 0.5;
+        m[5] = 0.45; m[4] = 0.2;
+        break;
+      case POSE.senala:
+        m[9] = -1.7; m[11] = -0.05;
+        break;
+      case POSE.finta: { // amague: el cuerpo se tira a un lado y la pierna pasa por encima de la pelota
+        const q = Math.sin(Math.min(1, t / 0.42) * Math.PI);
+        m[1] = p.lado * 0.38 * q; m[3] = 0.18 * q;
+        m[12] = -0.9 * q; m[13] = -p.lado * 0.35 * q; m[14] = 0.6 * q;
+        m[7] = 0.5 * q; m[10] = -0.5 * q;
+        break;
+      }
+      case POSE.bicicleta: { // dos pasadas de pierna sobre la pelota, una con cada pie
+        const k = Math.min(1.999, t / 0.3);
+        const izq = k < 1;
+        const s = Math.sin((k % 1) * Math.PI);
+        if (izq) { m[12] = -0.75 * s; m[13] = 0.55 * s; m[14] = 0.7 * s; m[1] = -0.22 * s; }
+        else { m[15] = -0.75 * s; m[16] = -0.55 * s; m[17] = 0.7 * s; m[1] = 0.22 * s; }
+        m[3] = 0.15; m[7] = 0.45; m[10] = -0.45; m[2] -= 0.05;
+        break;
+      }
+      case POSE.tarjeta: // brazo derecho bien arriba
+        m[9] = -2.95 * Math.min(1, t * 3); m[10] = 0.12; m[11] = -0.1; m[3] = -0.08;
+        break;
+      case POSE.moneda:
+        m[9] = -1.0 - Math.min(1, t * 2) * 0.6; m[11] = -0.5;
+        break;
+      // ---- celebraciones de gol ----
+      case POSE.avion: { // brazos abiertos como alas, inclinándose en las curvas
+        if (p.vel > 0.5) marcha(0.55);
+        m[6] = 0; m[9] = 0; m[7] = -1.5; m[10] = 1.5; m[8] = -0.1; m[11] = -0.1;
+        m[1] = Math.sin(t * 2.2) * 0.22; m[3] = 0.12; m[5] = -0.15;
+        break;
+      }
+      case POSE.cielo: { // mira arriba y señala el cielo con las dos manos
+        const q = Math.min(1, t / 0.6);
+        m[6] = -2.75 * q; m[9] = -2.75 * q; m[7] = -0.22; m[10] = 0.22; m[8] = -0.12; m[11] = -0.12;
+        m[5] = -0.6 * q; m[3] = -0.22 * q; m[2] = 0.95 - 0.02 * q;
+        break;
+      }
+      case POSE.giro: { // salta girando y cae con piernas abiertas y brazos estirados hacia abajo
+        k = 22;
+        if (p.salto > 0.05) {
+          m[14] = 1.0; m[17] = 1.0; m[12] = -0.5; m[15] = -0.5;
+          m[7] = -0.5; m[10] = 0.5; m[8] = -0.8; m[11] = -0.8; m[3] = 0.1;
+        } else {
+          m[13] = -0.28; m[16] = 0.28; m[14] = 0.35; m[17] = 0.35; m[12] = -0.12; m[15] = -0.12;
+          m[2] = 0.86;
+          m[7] = -0.75; m[10] = 0.75; m[6] = 0.35; m[9] = 0.35; m[8] = -0.05; m[11] = -0.05;
+          m[3] = -0.18; m[5] = -0.3;
+        }
+        break;
+      }
+      case POSE.puno: { // saltitos con el puño arriba, bajándolo con fuerza
+        const b = Math.abs(Math.sin(t * 5.5));
+        m[2] = 0.95 + b * 0.09; m[14] = 0.25 + (1 - b) * 0.3; m[17] = 0.25 + (1 - b) * 0.3;
+        m[9] = -2.6; m[10] = 0.15; m[11] = -0.3 - (1 - b) * 1.5;
+        m[6] = -0.4; m[8] = -1.6; m[7] = -0.2;
+        m[5] = -0.35; m[3] = -0.1;
+        break;
+      }
+      case POSE.baile: { // baile de cadera con los brazos
+        const b = Math.sin(t * 5.2);
+        m[1] = b * 0.14; m[4] = b * 0.35; m[3] = 0.05;
+        m[6] = -1.0 + b * 0.6; m[9] = -1.0 - b * 0.6; m[8] = -1.5; m[11] = -1.5; m[7] = -0.35; m[10] = 0.35;
+        m[14] = 0.3 + Math.abs(b) * 0.35; m[17] = 0.3 + Math.abs(b) * 0.35; m[2] = 0.92 - Math.abs(b) * 0.05;
+        m[13] = -0.12; m[16] = 0.12;
+        break;
+      }
+      case POSE.abrazo: { // compañeros que llegan a abrazar, dando saltitos
+        const b = Math.abs(Math.sin(t * 6 + p.fase));
+        m[6] = -1.25; m[9] = -1.25; m[7] = 0.45; m[10] = -0.45; m[8] = -0.9; m[11] = -0.9;
+        m[3] = 0.15; m[2] = 0.95 + b * 0.05; m[5] = -0.1;
+        break;
+      }
+      case POSE.aplauso: {
+        const a = Math.sin(t * 16) * 0.2;
+        m[6] = -1.1; m[9] = -1.1; m[7] = 0.5 + a; m[10] = -0.5 - a; m[8] = -0.9; m[11] = -0.9;
+        break;
+      }
+    }
+    m[4] += mirarX;
+    const f = 1 - Math.exp(-k * dt);
+    const a = this.actual;
+    for (let i = 0; i < N; i++) a[i] += (m[i] - a[i]) * f;
+    const h = this.huesos;
+    if (h) {
+      girar(h.cadera, a[0], 0, a[1]);
+      h.cadera.b.position.copy(h.cadera.quietoPos).setY(h.cadera.quietoPos.y + a[2] - 0.95);
+      girar(h.torso, a[3], a[4], 0);
+      girar(h.cabeza, a[5], 0, 0);
+      girar(h.hL, a[6], 0, a[7]);
+      girar(h.cL, a[8], 0, 0);
+      girar(h.hR, a[9], 0, a[10]);
+      girar(h.cR, a[11], 0, 0);
+      girar(h.mL, a[12], 0, a[13]);
+      girar(h.rL, a[14], 0, 0);
+      girar(h.mR, a[15], 0, a[16]);
+      girar(h.rR, a[17], 0, 0);
+    }
+    this.cadera.rotation.set(a[0], 0, a[1]);
+    this.cadera.position.y = a[2];
+    this.torso.rotation.set(a[3], a[4], 0);
+    this.cabeza.rotation.x = a[5];
+    this.hL.rotation.set(a[6], 0, a[7]);
+    this.cL.rotation.x = a[8];
+    this.hR.rotation.set(a[9], 0, a[10]);
+    this.cR.rotation.x = a[11];
+    this.mL.rotation.set(a[12], 0, a[13]);
+    this.rL.rotation.x = a[14];
+    this.mR.rotation.set(a[15], 0, a[16]);
+    this.rR.rotation.x = a[17];
+    this.cuerpo.position.y = p.salto;
+    const ss = 1.1 - Math.min(0.5, p.salto * 0.4);
+    this.sombra.scale.set(ss, ss, 1);
+  }
+
+  private tarjetaMalla: THREE.Mesh | null = null;
+  // Tarjeta amarilla o roja en la mano derecha (null la guarda).
+  mostrarTarjeta(color: 'amarilla' | 'roja' | null) {
+    if (this.tarjetaMalla) {
+      this.tarjetaMalla.parent?.remove(this.tarjetaMalla);
+      this.tarjetaMalla = null;
+    }
+    if (!color) return;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.01), new THREE.MeshBasicMaterial({ color: color === 'roja' ? 0xe0262b : 0xffd200 }));
+    m.position.set(0, -0.1, 0.04);
+    this.manoR.add(m);
+    this.tarjetaMalla = m;
+  }
+
+  // Posición mundial de la mano derecha (para la moneda, el reloj, etc.).
+  puntoMano(der = true, out = new THREE.Vector3()) {
+    (der ? this.manoR : this.manoL).getWorldPosition(out);
+    return out;
+  }
+}

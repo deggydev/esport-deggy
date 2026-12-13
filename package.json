@@ -1,0 +1,25 @@
+{
+  "name": "esport-deggy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5631 --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --port 5631",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/bungee": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
+    "gsap": "^3.15.1",
+    "lucide": "^1.91.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
