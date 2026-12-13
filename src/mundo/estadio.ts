@@ -37,11 +37,13 @@ function texturaMosaico(w: number, h: number, dibujar: (c: CanvasRenderingContex
     c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, w, h);
     c.drawImage(chico, 0, 0, chico.width * k, chico.height * k);
+    c.globalCompositeOperation = 'source-atop'; // la trama de cartulinas solo sobre lo pintado
     for (let y = 0; y < h; y += k) for (let x = 0; x < w; x += k) {
       const v = r();
       c.fillStyle = v < 0.5 ? `rgba(0,0,0,${(0.5 - v) * 0.22})` : `rgba(255,255,255,${(v - 0.5) * 0.1})`;
       c.fillRect(x, y, k - 1, k - 1);
     }
+    c.globalCompositeOperation = 'source-over';
     tex.needsUpdate = true;
   };
   redibujar();
@@ -625,7 +627,7 @@ export class Estadio {
     const enTribuna = (tex: THREE.Texture, x: number, z: number, rot: number, alto: number, fondo: number, ancho: number, d0: number, d1: number) => {
       const ang = Math.atan2(alto, fondo);
       const largo = (d1 - d0) * Math.hypot(alto, fondo) / fondo;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, largo), new THREE.MeshLambertMaterial({ map: tex }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, largo), new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 }));
       const dm = (d0 + d1) / 2;
       m.rotation.x = -Math.PI / 2 + ang;
       m.position.set(0, 1.2 + (dm * alto) / fondo + 0.2, -dm + 0.05);
@@ -686,14 +688,18 @@ export class Estadio {
     enTribuna(principal.tex, 0, HW + 9, Math.PI, 12, 18, 70, 5, 17.5); // y en la tribuna de enfrente
 
     // tribunas de los arcos: DEGGY gigante
+    // solo las letras, sin fondo: alrededor se ve la hinchada
     const deggy = texturaMosaico(3072, 720, (c) => {
-      c.fillStyle = '#14161a';
-      c.fillRect(0, 0, 3072, 720);
       c.font = '470px Bungee, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
+      c.lineJoin = 'round';
+      c.lineWidth = 16;
+      c.strokeStyle = '#14161a';
+      c.strokeText('DEGGY', 1536 + 22, 380 + 18, 2900);
       c.fillStyle = '#1ee3ff';
       c.fillText('DEGGY', 1536 + 22, 380 + 18, 2900);
+      c.strokeText('DEGGY', 1536, 380, 2900);
       c.fillStyle = '#ff8a1f';
       c.fillText('DEGGY', 1536, 380, 2900);
     });
