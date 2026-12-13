@@ -418,6 +418,137 @@ interface Hueso {
 const ESC_CABEZA_GLB = 0.84;
 const Y_CABEZA_GLB = 0.09;
 
+// Las piezas de piel (brazo, mano, cuello) vienen partidas por material y cada una trae sus normales:
+// en la unión la luz cambia de golpe y se ve la línea de maniquí. Aquí se promedian las normales de
+// los vértices que coinciden en el mismo punto, así la luz pasa suave de una pieza a otra.
+const geosUnidas = new WeakSet<THREE.BufferGeometry>();
+function unirNormales(raiz: THREE.Object3D) {
+  const geos: THREE.BufferGeometry[] = [];
+  raiz.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !/^Cabeza/.test(m.name) && !geosUnidas.has(m.geometry)) geos.push(m.geometry);
+  });
+  if (!geos.length) return;
+  const suma = new Map<string, THREE.Vector3>();
+  const cuenta = new Map<string, Set<THREE.BufferGeometry>>();
+  const clave = (pos: THREE.BufferAttribute, i: number) => `${Math.round(pos.getX(i) * 2000)},${Math.round(pos.getY(i) * 2000)},${Math.round(pos.getZ(i) * 2000)}`;
+  for (const g of geos) {
+    const pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute;
+    if (!nor) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const k = clave(pos, i);
+      (suma.get(k) ?? suma.set(k, new THREE.Vector3()).get(k)!).add(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+      (cuenta.get(k) ?? cuenta.set(k, new Set()).get(k)!).add(g);
+    }
+  }
+  for (const g of geos) {
+    geosUnidas.add(g);
+    const pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute;
+    if (!nor) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const k = clave(pos, i);
+      if (cuenta.get(k)!.size < 2) continue; // solo los bordes compartidos entre piezas
+      const n = suma.get(k)!.clone().normalize();
+      nor.setXYZ(i, n.x, n.y, n.z);
+    }
+    nor.needsUpdate = true;
+  }
+}
+
+// Debajo de la mandíbula las normales miran al piso y quedan oscuras junto al cuello iluminado:
+// se inclinan hacia los costados para que la unión cabeza–cuello no marque una línea.
+const geosMandibula = new WeakSet<THREE.BufferGeometry>();
+function suavizarMandibula(cab: THREE.Object3D) {
+  cab.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || geosMandibula.has(m.geometry)) return;
+    geosMandibula.add(m.geometry);
+    const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute;
+    if (!nor) return;
+    g.computeBoundingBox();
+    const y0 = g.boundingBox!.min.y, alto = g.boundingBox!.max.y - y0;
+    const n = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const h = (pos.getY(i) - y0) / alto;
+      n.set(nor.getX(i), nor.getY(i), nor.getZ(i));
+      if (h > 0.35 || n.y > -0.2) continue;
+      const q = 1 - h / 0.35; // más fuerte abajo del todo
+      n.y *= 1 - 0.9 * q;
+      n.normalize();
+      nor.setXYZ(i, n.x, n.y, n.z);
+    }
+    nor.needsUpdate = true;
+  });
+}
+
+// El maniquí de Mixamo trae una ranura marcada en las muñecas. Se alisa solo esa zona (Laplace, en reposo),
+// sin tocar el resto del molde: los vértices a pocos cm de la articulación se acercan al promedio de sus vecinos.
+function alisarMunecas(raiz: THREE.Object3D) {
+  const piezas: THREE.SkinnedMesh[] = [];
+  raiz.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.name !== 'Cabeza') piezas.push(m); });
+  if (!piezas.length || geosUnidas.has(piezas[0].geometry)) return;
+  const sk = piezas[0].skeleton;
+  const posHueso = (re: RegExp) => sk.bones.map((b, i) => [b.name, i] as const).filter(([n]) => re.test(n))
+    .map(([, i]) => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()));
+  const manos = posHueso(/Hand$/), codos = posHueso(/ForeArm$/);
+  if (manos.length !== 2 || codos.length !== 2) return;
+  // la ranura está en el tramo de la muñeca: del hueso de la mano hasta 8 cm hacia el codo
+  const tramos = manos.map((m) => { const c = codos.reduce((a, b) => (a.distanceTo(m) < b.distanceTo(m) ? a : b)); return new THREE.Line3(m.clone(), m.clone().lerp(c, 0.08 / c.distanceTo(m))); });
+  const pt = new THREE.Vector3();
+  // y el cuello: del hueso del cuello al de la cabeza (ahí el maniquí trae su anillo)
+  const cuello = posHueso(/Neck$/), cabezaH = posHueso(/Head$/);
+  if (cuello.length && cabezaH.length) tramos.push(new THREE.Line3(cuello[0], cabezaH[0]));
+  const R = 0.075;
+  const clave = (x: number, y: number, z: number) => `${Math.round(x * 2000)},${Math.round(y * 2000)},${Math.round(z * 2000)}`;
+  const vecinos = new Map<string, Set<string>>();
+  const coord = new Map<string, THREE.Vector3>();
+  const v = new THREE.Vector3();
+  for (const m of piezas) {
+    const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index;
+    if (!idx) continue;
+    const k = (i: number) => {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix);
+      const c = clave(v.x, v.y, v.z);
+      if (!coord.has(c)) coord.set(c, v.clone());
+      return c;
+    };
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = k(idx.getX(t)), b = k(idx.getX(t + 1)), c = k(idx.getX(t + 2));
+      for (const [p1, p2] of [[a, b], [b, c], [c, a]]) {
+        (vecinos.get(p1) ?? vecinos.set(p1, new Set()).get(p1)!).add(p2);
+        (vecinos.get(p2) ?? vecinos.set(p2, new Set()).get(p2)!).add(p1);
+      }
+    }
+  }
+  const zona = [...coord.keys()].filter((c) => tramos.some((t) => t.closestPointToPoint(coord.get(c)!, true, pt).distanceTo(coord.get(c)!) < R));
+  const nuevo = new Map<string, THREE.Vector3>();
+  for (let it = 0; it < 6; it++) {
+    for (const c of zona) {
+      const ns = vecinos.get(c);
+      if (!ns?.size) continue;
+      const prom = new THREE.Vector3();
+      ns.forEach((n) => prom.add(nuevo.get(n) ?? coord.get(n)!));
+      prom.divideScalar(ns.size);
+      const p0 = nuevo.get(c) ?? coord.get(c)!;
+      const d = Math.min(...tramos.map((t) => t.closestPointToPoint(coord.get(c)!, true, pt).distanceTo(coord.get(c)!)));
+      const peso = 0.6 * Math.max(0, 1 - d / R); // suave hacia el borde de la zona
+      nuevo.set(c, p0.clone().lerp(prom, peso));
+    }
+  }
+  const inv = new THREE.Matrix4();
+  for (const m of piezas) {
+    const pos = m.geometry.attributes.position as THREE.BufferAttribute;
+    inv.copy(m.bindMatrix).invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix);
+      const n = nuevo.get(clave(v.x, v.y, v.z));
+      if (n) { v.copy(n).applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z); }
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  }
+}
+
 const qTmp = new THREE.Quaternion();
 const qTmp2 = new THREE.Quaternion();
 const qTmp3 = new THREE.Quaternion();
@@ -666,6 +797,8 @@ export class Modelo3D {
       m.castShadow = true;
       m.frustumCulled = false; // la caja de reposo no cubre al jugador tirado en el piso
     });
+    alisarMunecas(malla);
+    unirNormales(malla);
     malla.updateMatrixWorld(true);
     const huesos = {} as Record<NombreHueso, Hueso>;
     const invRaiz = malla.matrixWorld.clone().invert();
@@ -743,9 +876,10 @@ export class Modelo3D {
         m.material = (m.material as THREE.Material).name === 'cara' ? matCara : mats.piel;
       });
       cabezaGLB.quaternion.identity();
+      suavizarMandibula(cabezaGLB);
       // relleno delgado escondido dentro del cuello: tapa la ranura bajo la barbilla sin abultar
-      const relleno = new THREE.Mesh(geo('rellenoCuello', () => new THREE.CylinderGeometry(0.028, 0.032, 0.08, 10)), mats.piel);
-      relleno.position.set(0, 0.035, 0.004);
+      const relleno = new THREE.Mesh(geo('rellenoCuello', () => new THREE.CylinderGeometry(0.05, 0.036, 0.09, 14)), mats.piel);
+      relleno.position.set(0, 0.035, 0.006);
       this.cabeza.add(relleno);
       cabezaGLB.add(this.peloGLB);
       this.piezasPelo = piezas;
