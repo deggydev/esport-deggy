@@ -4,6 +4,7 @@ import '@fontsource/chakra-petch/600.css';
 import '@fontsource/share-tech-mono';
 import './ui/estilos.css';
 import { crearMotor, motor } from './nucleo/motor';
+import { grabador } from './nucleo/grabador';
 import { audio } from './nucleo/audio';
 import { datos } from './nucleo/guardado';
 import { tecla, limpiarEntrada } from './nucleo/entrada';
@@ -113,12 +114,12 @@ async function iniciar() {
         local, rival, titulares: [titLocal, titRival], formaciones: [c.formacion, '4-4-2'],
         clima: climaPrueba ?? 'cambiante', duracion: c.duracion, dificultad: c.dificultad, cinematica: datos.ajustes.cinematicas,
         visitante: c.visitante,
-        serie: c.modo === 'penales' || c.modo === 'libres' ? c.modo : undefined,
+        serie: c.modo === 'penales' || c.modo === 'libres' || c.modo === 'estelar' ? c.modo : undefined,
       }, hud);
       hud.conectar(partido);
       if (new URLSearchParams(location.search).get('demo') === '1') partido.demo = true;
       const enTorneo = c.modo === 'torneo' && datos.torneo !== null;
-      const enSerie = c.modo === 'penales' || c.modo === 'libres';
+      const enSerie = c.modo === 'penales' || c.modo === 'libres' || c.modo === 'estelar';
       hud.alSalir = () => app.irA(enTorneo ? 'torneo' : enSerie ? 'modos' : 'menu');
       hud.alRevancha = enTorneo ? () => app.irA('torneo') : () => app.jugar();
       if (enSerie) hud.textoRevancha = 'Otra vez';
@@ -148,10 +149,11 @@ async function iniciar() {
     if (q.get('previa') === '0') datos.ajustes.cinematicas = false;
     if (q.get('previa') === '1') datos.ajustes.cinematicas = true;
     const serieQ = q.get('serie');
-    datos.config.modo = serieQ === 'penales' || serieQ === 'libres' ? serieQ : 'rapido';
+    datos.config.modo = serieQ === 'penales' || serieQ === 'libres' || serieQ === 'estelar' ? serieQ : 'rapido';
     app.jugar();
   } else if (q.get('ir') === 'creador') app.irA('creador');
   else if (q.get('ir') === 'epica') app.verEpica('pasadena');
+  else if (q.get('ir') === 'modos') app.irA('modos');
   else if (q.get('intro') === '0') app.irA('titulo');
   else {
     // cada vez que se entra: "presiona ENTER", la intro de la marca y luego elegir la liga
@@ -177,6 +179,7 @@ async function iniciar() {
       console.error(e);
     }
     motor.render();
+    grabador.cuadro(); // si se está grabando el gol, copia este cuadro
     limpiarEntrada();
   };
   const cuadro = (dt: number) => {

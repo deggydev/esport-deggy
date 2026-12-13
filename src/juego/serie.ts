@@ -4,9 +4,11 @@ import { HL, HW, ARCO_MEDIO, ARCO_ALTO, AREA_FONDO, AREA_MEDIO, RADIO_PELOTA as 
 import { narrador } from './narrador';
 import { audio } from '../nucleo/audio';
 import { h } from '../ui/dom';
+import { PenalEstelar } from './penalEstelar';
 
-// Modos de balón parado: tanda de penales (5 por lado y muerte súbita) y desafío de tiros libres (5 intentos).
-export type TipoSerie = 'penales' | 'libres';
+// Modos de balón parado: tanda de penales (5 por lado y muerte súbita), desafío de tiros libres (5 intentos)
+// y Penal Estelar (un penal con todas las marcas).
+export type TipoSerie = 'penales' | 'libres' | 'estelar';
 
 const azar = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -20,19 +22,34 @@ export class Serie {
   private panel: HTMLElement;
   private pateadores: Jugador[][] = [[], []];
   private atajadasAntes = 0;
-  readonly intentos = 5;
+  readonly intentos: number;
+  private estelar: PenalEstelar | null = null;
 
   constructor(private p: Partido, readonly tipo: TipoSerie) {
     // orden de pateadores: los mejores rematadores primero (sin arqueros)
     for (const eq of [0, 1]) this.pateadores[eq] = p.equipos[eq].jugadores.filter((j) => !j.arquero).sort((a, b) => b.d.tiro - a.d.tiro);
+    this.intentos = tipo === 'estelar' ? 1 : 5;
     this.panel = h('div', { class: 'tanda-hud' });
-    p.hud.raiz.append(this.panel);
+    if (tipo !== 'estelar') p.hud.raiz.append(this.panel);
+    else this.estelar = new PenalEstelar(p, () => this.preparar());
+  }
+
+  get conPanel() {
+    return this.estelar;
   }
 
   empezar() {
     this.p.equipos[0].goles = 0;
     this.p.equipos[1].goles = 0;
     this.p.hud.marcador(this.p);
+    if (this.estelar) {
+      // la cancha ya armada para el penal, pero primero la intro con las marcas
+      const pat = this.pateadores[0][0];
+      this.p.parado.prepararPenal(0, pat, { pateador: pat, tanda: true });
+      this.p.fase = 'juego';
+      this.estelar.empezar();
+      return;
+    }
     narrador.decirTexto(this.tipo === 'penales' ? 'Se define todo en la tanda de penales. Cinco por lado.' : 'Desafío de tiros libres: cinco intentos para clavarla.', 3);
     this.pintar();
     this.preparar();
@@ -50,7 +67,7 @@ export class Serie {
       j.vel.set(0, 0, 0);
     }
     this.atajadasAntes = p.equipos[this.tipo === 'penales' ? 1 - this.turnoEq : 1].stats.atajadas;
-    if (this.tipo === 'penales') {
+    if (this.tipo !== 'libres') {
       const eq = this.turnoEq;
       const lista = this.pateadores[eq];
       const pateador = lista[this.resultados[eq].length % lista.length];
@@ -74,6 +91,7 @@ export class Serie {
   // Corre mientras la pelota va: decide gol, atajada o afuera, y pasa al siguiente.
   vigilar(dt: number) {
     const p = this.p;
+    if (this.estelar?.enIntro) return this.estelar.intro(dt);
     p.simularFisica(dt);
     for (const j of p.campo) if (!j.arquero && j !== p.dueno && j.libre) j.mover(0, 0, 0, dt, p.pelota.pos);
     this.t += dt;
@@ -116,7 +134,7 @@ export class Serie {
       // los compañeros que esperan en la mitad saltan de alegría
       for (const j of p.equipos[eq].jugadores) if (j !== pateador && !j.arquero) j.modelo.clipEspera('salto');
       p.hud.aviso('¡GOL!', nombre, 'gol');
-      narrador.decirTexto(this.tipo === 'penales' ? `¡Adentro! No falla ${nombre}.` : `¡Golazo de tiro libre! La clavó ${nombre}.`, 4);
+      narrador.decirTexto(this.tipo !== 'libres' ? `¡Adentro! No falla ${nombre}.` : `¡Golazo de tiro libre! La clavó ${nombre}.`, 4);
     } else if (como === 'atajada') {
       audio.grito(0.8, 2.5);
       p.hud.aviso('¡ATAJÓ!', arq.d.apellido, 'normal');
@@ -128,6 +146,11 @@ export class Serie {
     }
     p.hud.marcador(p);
     this.pintar();
+    if (this.estelar) {
+      this.fin = true;
+      this.estelar.resultado(gol, como, nombre, this.t);
+      return;
+    }
     if (this.terminada()) {
       this.fin = true;
       setTimeout(() => this.cerrar(), 2600);
@@ -194,6 +217,7 @@ export class Serie {
   }
 
   destruir() {
+    this.estelar?.destruir();
     this.panel.remove();
   }
 }

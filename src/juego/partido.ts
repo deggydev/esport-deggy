@@ -17,6 +17,7 @@ import { pensarEquipo, decidirPortador, arqueroPensar } from './ia';
 import { controlarUsuario } from './usuario';
 import { BalonParado } from './balonParado';
 import { Serie, type TipoSerie } from './serie';
+import { AUSPICIO, type EventoAuspicio } from '../datos/marcas';
 import { Cinematica } from './cinematica';
 import type { Hud } from '../ui/hud';
 import { datos } from '../nucleo/guardado';
@@ -100,6 +101,10 @@ export class Partido {
   carga = 0; // potencia del remate (R mantenida)
   terminado = false;
   serie: Serie | null = null;
+  // datos del último remate de penal o tiro libre (para el panel de estadísticas)
+  ultimoRemate: { vel: number; obj: THREE.Vector3; calif: string; ladoArq: number; salvo: boolean } | null = null;
+  alCarrera: (() => void) | null = null; // avisa cuando el pateador empieza a tomar carrera
+  private tAuspicio: Record<string, number> = {};
   alTerminar: (() => void) | null = null;
   ultimoGol: { eq: number; autor: Jugador | null } | null = null;
   // celebración elegida al azar para cada gol
@@ -1222,6 +1227,7 @@ export class Partido {
       tarjeta = infractor.amarillas >= 2 ? 'roja' : 'amarilla';
     }
     this.hud.aviso('FALTA', infractor.d.apellido, 'normal');
+    this.auspiciar('falta', 0.5, 3);
     this.hud.ayuda(null);
     this.faltaPend = { infractor, victima, tarjeta, punto: p.clone(), eq };
     // la víctima se queda en el piso con dolor (más si fue fuerte o hubo tarjeta)
@@ -1309,6 +1315,7 @@ export class Partido {
       audio.pito('corto');
       narrador.decir(f.tarjeta!, this.vars(inf), 3);
       this.hud.aviso(f.tarjeta === 'roja' ? 'TARJETA ROJA' : 'TARJETA AMARILLA', inf.d.nombre + ' ' + inf.d.apellido, f.tarjeta === 'roja' ? 'rojo' : 'amarillo');
+      this.auspiciar('tarjeta', 0.4, 3);
     }
     if (f.tarjeta === 'roja' && t > 2.2) {
       // se va de la cancha
@@ -1374,6 +1381,10 @@ export class Partido {
     this.camaras.sacudir(0.5);
     narrador.decir(autogol ? 'autogol' : 'gol', this.vars(autor, null, eq), 4);
     setTimeout(() => narrador.decir('gol_marcador', this.vars(null, null, eq), 3), 5200);
+    // el marcador que anuncia el gol lo presenta PJG System
+    const quien = (autor ? autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ` · ${this.minuto}'`;
+    setTimeout(() => this.fase === 'gol' && this.hud.marcadorGol(this, eq, quien), 2600);
+    setTimeout(() => this.fase === 'gol' && narrador.decirSiLibre(elegir(AUSPICIO.gol.frases)), 7600);
     this.hud.aviso('¡GOOOL!', (autor ? autor.d.nombre + ' ' + autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ' · ' + this.minuto + "'", 'gol');
     this.hud.marcador(this);
     for (const j of this.campo) {
@@ -1564,6 +1575,16 @@ export class Partido {
   }
 
   // ------------------------------------------------------------------ tiempos
+  // Cada parada tiene su auspiciador: cintillo en pantalla y, a veces, el narrador lo menciona.
+  auspiciar(ev: EventoAuspicio, voz = 0.6, retraso = 2.2) {
+    if (this.demo) return;
+    const ahora = performance.now() / 1000;
+    if (ahora - (this.tAuspicio[ev] ?? -99) < (ev === 'lateral' ? 25 : 8)) return;
+    this.tAuspicio[ev] = ahora;
+    this.hud.auspicio(ev);
+    if (Math.random() < voz) setTimeout(() => !this.terminado && narrador.decirSiLibre(elegir(AUSPICIO[ev].frases)), retraso * 1000);
+  }
+
   saqueInicial(eq: number) {
     this.parado.preparar('saque', eq, 0, 0);
   }
@@ -1577,6 +1598,7 @@ export class Partido {
       setTimeout(() => audio.pito('largo'), 900);
       narrador.decir('medio_tiempo', this.vars(), 4);
       this.camaras.libre = false;
+      setTimeout(() => this.auspiciar('entretiempo', 1, 0.5), 900);
       this.hud.entretiempo(this, () => {
         this.periodo = 2;
         this.saqueInicial(1 - this.sacoPrimero);

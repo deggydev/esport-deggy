@@ -1,4 +1,5 @@
 import { enfocar } from './navegacion';
+import { MARCAS, AUSPICIO, logoHtml, type EventoAuspicio, type IdMarca } from '../datos/marcas';
 import * as THREE from 'three';
 import type { Partido } from '../juego/partido';
 import { h, icono, boton, capa, hexCss } from './dom';
@@ -25,6 +26,8 @@ export class Hud {
   private elRet: HTMLDivElement;
   private elBarra: HTMLDivElement;
   private rastro: number[] = [];
+  private elAuspicio: HTMLElement | null = null;
+  private elMarcadorGol: HTMLElement | null = null;
   private elCalif: HTMLDivElement;
   private elEtiqueta: HTMLDivElement;
   private elRep: HTMLDivElement;
@@ -127,6 +130,35 @@ export class Hud {
     this.elAviso.append(h('div', { class: 't' }, titulo), h('br'), sub ? h('div', { class: 's' }, sub) : '');
     this.elAviso.style.display = 'block';
     this.tAviso = tipo === 'gol' ? 3.4 : 2.2;
+  }
+
+  // Cintillo del auspiciador: "TIRO LIBRE · presentado por [logo]".
+  auspicio(ev: EventoAuspicio, seg = 3.6) {
+    const a = AUSPICIO[ev];
+    const el = h('div', { class: 'auspicio' });
+    el.innerHTML = `<div class="au-tit">${a.titulo}</div><div class="au-por">presentado por</div><div class="au-logos">${a.marcas.map((m) => `<span class="au-logo">${logoHtml(MARCAS[m], 30)}</span>`).join('')}</div>`;
+    this.elAuspicio?.remove();
+    this.elAuspicio = el;
+    this.raiz.append(el);
+    setTimeout(() => {
+      el.classList.add('sale');
+      setTimeout(() => el.remove(), 400);
+    }, seg * 1000);
+  }
+
+  // Marcador que anuncia el gol, con su auspiciador (PJG System).
+  marcadorGol(p: Partido, eq: number, autor: string, marca: IdMarca = 'pjg', seg = 4.5) {
+    const [a, b] = p.equipos;
+    const el = h('div', { class: 'marcador-gol' });
+    el.innerHTML = `<div class="mg-fila"><span class="mg-gol">¡GOL!</span><b class="${eq === 0 ? 'anota' : ''}">${a.datos.corto}</b><span class="mg-num">${a.goles} - ${b.goles}</span><b class="${eq === 1 ? 'anota' : ''}">${b.datos.corto}</b></div>`
+      + `<div class="mg-pie"><span>${autor}</span><span class="mg-marca">marcador presentado por ${logoHtml(MARCAS[marca], 24)}</span></div>`;
+    this.elMarcadorGol?.remove();
+    this.elMarcadorGol = el;
+    this.raiz.append(el);
+    setTimeout(() => {
+      el.classList.add('sale');
+      setTimeout(() => el.remove(), 400);
+    }, seg * 1000);
   }
 
   quitarAviso() {

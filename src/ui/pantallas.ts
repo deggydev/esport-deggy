@@ -217,6 +217,7 @@ export function pantallaModos(app: App) {
       primero,
       carta('copa', 'MI PICHANGA 2026', 'Torneo todos contra todos en tu liga, con tabla de posiciones.', () => { datos.config.modo = 'torneo'; app.irA('torneo'); }),
       carta('fuego', 'TANDA DE PENALES', 'Cinco penales por lado y muerte súbita. Tú pateas y tú atajas.', () => { datos.config.modo = 'penales'; app.irA('equipos'); }),
+      carta('estrella', 'PENAL ESTELAR', 'Un penal con todas las marcas: Pragmatic, Holistec, PJG System y Benchips. Graba y comparte tu gol.', () => { datos.config.modo = 'estelar'; app.jugar(); }),
       carta('pelota', 'TIROS LIBRES', 'Cinco tiros libres de lejos con barrera. ¿Cuántos clavas?', () => { datos.config.modo = 'libres'; app.irA('equipos'); }),
     ),
     ayudaTeclas(),

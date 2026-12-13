@@ -72,6 +72,13 @@ export class Narrador {
     this.hablar(texto, prioridad, clave === 'gol' || clave === 'penal');
   }
 
+  // Frase de relleno (auspicios): solo si el narrador está callado.
+  decirSiLibre(texto: string) {
+    if (!this.activo || datos.ajustes.voz === 'apagado') return;
+    if (this.hablando && performance.now() / 1000 < this.finHablar) return;
+    this.hablar(texto, 1, false);
+  }
+
   // Texto libre (presentación de equipos).
   decirTexto(texto: string, prioridad = 3) {
     if (!this.activo || datos.ajustes.voz === 'apagado') return;

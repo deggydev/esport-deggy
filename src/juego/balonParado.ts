@@ -33,6 +33,7 @@ export class BalonParado {
   // penal / tiro libre directo
   especial: Especial = 'penal';
   etapa: Etapa = 'prep';
+  private calif = 'IA';
   private carrera: { obj: THREE.Vector3; err: number; fase: 'atras' | 'espera' | 'corre'; t: number; desde: THREE.Vector3 } | null = null;
   private te = 0;
   objetivo = new THREE.Vector3(0, 1.2, 0); // en el arco (x = línea, y, z)
@@ -182,6 +183,9 @@ export class BalonParado {
       if (tipo === 'lateral' && prob(0.25)) narrador.decir('lateral', p.vars(null, null, eq), 1, 20);
     }
     if (tipo === 'arco' && prob(0.3)) narrador.decir('saque_arco', p.vars(), 1, 20);
+    // auspiciador de cada parada
+    const ev = ({ corner: 'corner', lateral: 'lateral', arco: 'arco', libre: 'libre', saque: 'saque' } as const)[tipo];
+    p.auspiciar(ev, tipo === 'lateral' ? 0.25 : tipo === 'saque' ? 0.35 : 0.6);
     for (const m of this.metas.values()) {
       m.x = clamp(m.x, -HL + 0.5, HL - 0.5);
       if (tipo !== 'lateral') m.z = clamp(m.z, -HW + 0.5, HW - 0.5);
@@ -370,6 +374,7 @@ export class BalonParado {
     this.eligeLado = 0;
     this.camaraPenal();
     if (!opc.tanda) {
+      p.auspiciar('penal', 1, 3);
       p.hud.aviso('¡PENAL!', p.equipos[eq].datos.nombre, 'rojo');
       narrador.decir('penal', p.vars(null, null, eq), 4);
       audio.grito(0.6, 3);
@@ -418,6 +423,7 @@ export class BalonParado {
     this.objetivo.set(gx, 1.6, -Math.sign(bola.z || 1) * 2.2);
     this.camaraPenal();
     if (!serie) p.hud.aviso('TIRO LIBRE', p.equipos[eq].datos.nombre, 'normal');
+    p.auspiciar('libre', serie ? 0.3 : 0.8, 3);
     narrador.decir('tiro_libre', p.vars(pateador), 3);
   }
 
@@ -491,12 +497,14 @@ export class BalonParado {
       if (this.barraPos < 0) { this.barraPos = 0; this.barraDir = 1; }
       this.mostrarReticula(true);
       p.hud.barra(true, this.barraPos, this.verde - this.ancho / 2, this.verde + this.ancho / 2);
-      if (tecla.pulsada('Space') || raton.clic) {
+      // el mismo Espacio que fijó el puntero no cuenta (con varios pasos por cuadro llegaba aquí también)
+      if ((tecla.pulsada('Space') || raton.clic) && this.te > 0.12) {
         const q = Math.abs(this.barraPos - this.verde);
         const err = q < this.ancho / 2 ? 0.12 : q < this.ancho / 2 + 0.09 ? 0.6 : 1.4 + (q - this.ancho / 2 - 0.09) * 7;
         p.hud.barra(false, 0, 0, 0);
         p.hud.reticula(0, 0, false, false);
-        p.hud.calificar(q < this.ancho / 2 ? 'PERFECTO' : q < this.ancho / 2 + 0.09 ? 'BIEN' : 'MAL');
+        this.calif = q < this.ancho / 2 ? 'PERFECTO' : q < this.ancho / 2 + 0.09 ? 'BIEN' : 'MAL';
+        p.hud.calificar(this.calif);
         this.empezarCarrera(this.objetivo.clone(), err);
       }
       return;
@@ -528,6 +536,7 @@ export class BalonParado {
     const largo = this.especial === 'penal' ? 3.6 : 4.4;
     const desde = new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, -largo).addScaledVector(derecha, lado * 1.5);
     this.carrera = { obj, err, fase: 'atras', t: 0, desde };
+    this.p.alCarrera?.();
     // toma más abierta, desde atrás y al otro costado, para ver la carrera completa y el arco
     this.p.camaras.cortar(new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, -(largo + 7.5)).addScaledVector(derecha, -lado * 3.2).setY(3.4), new THREE.Vector3(b.x, 0, b.z).addScaledVector(d, 5).setY(1.1), 48);
     if (e.estado !== 'libre') e.cambiar('libre');
@@ -642,12 +651,14 @@ export class BalonParado {
         arq.saltar(obj.y > 1.2 ? 3.4 : 1.6);
       }
       p.decision = { salvar, z: ladoZ, y: obj.y, t: 0.45, atrapa: false, resuelta: false };
+      p.ultimoRemate = { vel: vel.length(), obj: obj.clone(), calif: this.eq === 0 && !p.demo ? this.calif : 'IA', ladoArq: Math.sign(ladoZ), salvo: salvar };
       setTimeout(() => {
         if (p.fase !== 'juego' && p.fase !== 'especial') return;
         if (p.decision && p.decision.salvar && p.decision.resuelta) narrador.decir('penal_atajado', p.vars(arq), 4);
         else if (!vaAdentro) narrador.decir('penal_fuera', p.vars(e), 4);
       }, 900);
     }
+    if (!penal) p.ultimoRemate = { vel: vel.length(), obj: obj.clone(), calif: this.eq === 0 && !p.demo ? this.calif : 'IA', ladoArq: 0, salvo: false };
     void gx;
     p.fase = 'juego';
     p.tFase = 0;

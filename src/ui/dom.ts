@@ -1,12 +1,14 @@
 import {
   createElement, ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CirclePlay, Cloud, CloudLightning, CloudRain, Dices,
   Film, Gauge, House, Keyboard, LogOut, Mic, Moon, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Save, Settings, Shirt,
-  Shuffle, Snowflake, Sparkles, Sun, Swords, Timer, Trophy, Upload, UserPlus, UserRound, Users, Volume2, X, Zap, Newspaper, Info, BookOpen, LayoutGrid, Plane, ListOrdered, Code, Gamepad2, Flame, Lock, Target, type IconNode,
+  Shuffle, Snowflake, Sparkles, Sun, Swords, Timer, Trophy, Upload, UserPlus, UserRound, Users, Volume2, X, Zap, Newspaper, Info, BookOpen, LayoutGrid, Plane, ListOrdered, Code, Gamepad2, Flame, Lock, Target, Star, Share2, type IconNode,
 } from 'lucide';
 import { audio } from '../nucleo/audio';
 
 const ICONOS: Record<string, IconNode> = {
   pelota: Target,
+  estrella: Star,
+  compartir: Share2,
   atras: ArrowLeft, camara: Camera, ok: Check, izq: ChevronLeft, der: ChevronRight, jugar: CirclePlay, nublado: Cloud,
   tormenta: CloudLightning, lluvia: CloudRain, azar: Dices, repeticion: Film, dificultad: Gauge, inicio: House, teclado: Keyboard,
   salir: LogOut, voz: Mic, noche: Moon, pausa: Pause, editar: Pencil, play: Play, mas: Plus, revancha: Repeat, reiniciar: RotateCcw,

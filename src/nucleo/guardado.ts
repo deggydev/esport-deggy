@@ -24,7 +24,7 @@ export interface Config {
   // orden del plantel por equipo (ids): los 11 primeros son titulares
   orden: Record<string, string[]>;
   visitante: boolean; // en partido rápido: true = juegas en la cancha del rival
-  modo: 'rapido' | 'torneo' | 'penales' | 'libres';
+  modo: 'rapido' | 'torneo' | 'penales' | 'libres' | 'estelar';
 }
 
 export interface Guardado {
