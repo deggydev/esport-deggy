@@ -19,10 +19,24 @@ function texturaMosaico(w: number, h: number, dibujar: (c: CanvasRenderingContex
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const r = semilla(77);
+  const k = 12; // tamaño de cada cartulina: el mosaico queda un poco pixeleado, como los de verdad
+  const nitido = document.createElement('canvas');
+  nitido.width = w;
+  nitido.height = h;
+  const chico = document.createElement('canvas');
+  chico.width = Math.ceil(w / k);
+  chico.height = Math.ceil(h / k);
   const redibujar = () => {
+    const cn = nitido.getContext('2d')!;
+    cn.clearRect(0, 0, w, h);
+    dibujar(cn);
+    // se achica y se vuelve a agrandar sin suavizado: cada cartulina es de un solo color
+    const cc = chico.getContext('2d')!;
+    cc.imageSmoothingEnabled = true;
+    cc.drawImage(nitido, 0, 0, chico.width, chico.height);
+    c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, w, h);
-    dibujar(c);
-    const k = 14; // cada cartulina
+    c.drawImage(chico, 0, 0, chico.width * k, chico.height * k);
     for (let y = 0; y < h; y += k) for (let x = 0; x < w; x += k) {
       const v = r();
       c.fillStyle = v < 0.5 ? `rgba(0,0,0,${(0.5 - v) * 0.22})` : `rgba(255,255,255,${(v - 0.5) * 0.1})`;
