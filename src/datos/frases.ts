@@ -34,9 +34,9 @@ export const FRASES: Record<string, string[]> = {
   atrapa: ['Segura {j}, la agarra.', 'Tranquilo {j}, se queda con la pelota.'],
   poste: ['¡En el palo! ¡Uff, se salvó!', '¡La pelota pegó en el poste, señores!'],
   gol: [
-    '¡Gooool! ¡Gol de {j}! ¡Qué golazo, señores!',
-    '¡Gooooool! ¡{j}, {j}! ¡La mandó a guardar!',
-    '¡Gol, gol, gol! ¡{j} para {e}! ¡Qué locura!',
+    '¡Gol, gol, gol, gol, gol! ¡Gol de {j}! ¡Qué golazo, señores! El gol, presentado por PJG System.',
+    '¡Gol, gol, gol, gol, gol! ¡{j}, {j}! ¡La mandó a guardar! Gol PJG System.',
+    '¡Gol, gol, gol, gol, gol! ¡{j} para {e}! ¡Qué locura! Este gol lo presenta PJG System.',
   ],
   gol_marcador: ['{m}. ¡Así va el partido!', 'Ahora es {m}, ¿ya?'],
   autogol: ['¡Uy, en contra! ¡Autogol de {j}! Qué mala suerte.'],

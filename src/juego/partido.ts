@@ -1390,7 +1390,6 @@ export class Partido {
     // el marcador que anuncia el gol lo presenta PJG System
     const quien = (autor ? autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ` · ${this.minuto}'`;
     setTimeout(() => this.fase === 'gol' && this.hud.marcadorGol(this, eq, quien), 2600);
-    setTimeout(() => this.fase === 'gol' && narrador.decirAuspicio(elegir(AUSPICIO.gol.frases)), 7600);
     this.hud.aviso('¡GOOOL!', (autor ? autor.d.nombre + ' ' + autor.d.apellido : '') + (autogol ? ' (en contra)' : '') + ' · ' + this.minuto + "'", 'gol');
     this.hud.marcador(this);
     for (const j of this.campo) {
