@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as clonarConHuesos } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Apariencia, Uniforme } from '../datos/tipos';
-import { PIELES, COLORES_CABELLO, COLORES_ACCESORIO, COLORES_BOTINES } from '../datos/apariencia';
+import { PIELES, COLORES_CABELLO, COLORES_ACCESORIO, COLORES_BOTINES, COLORES_OJOS, CH38_PIEL, CH38_CABELLO } from '../datos/apariencia';
 import { mat, caja, texturaCanvas } from '../nucleo/motor';
 import { texturaCara } from './cara';
+import { materialCh38, esPiezaCh38, CORTES_CH38, type PiezaCh38, type PinturaCh38 } from './pintura_ch38';
 import { hex, aclarar } from '../nucleo/util';
 
 // Estados de pose (números para poder grabarlos en la repetición).
 export const POSE = {
   normal: 0, patada: 1, barrida: 2, caido: 3, cabezazo: 4, estirada: 5, celebra: 6, listo: 7,
   lateral: 8, pito: 9, reloj: 10, senala: 11, atajada: 12, moneda: 13, aplauso: 14, rodillas: 15, tarjeta: 16, finta: 17, bicicleta: 18, dolor: 19,
-  avion: 20, cielo: 21, giro: 22, puno: 23, baile: 24, abrazo: 25, triste: 26, corre_festeja: 27,
+  avion: 20, cielo: 21, giro: 22, puno: 23, baile: 24, abrazo: 25, triste: 26, corre_festeja: 27, lanza: 28,
 } as const;
 
 export interface Pose {
@@ -309,10 +310,11 @@ function adornos(ap: Apariencia): THREE.Object3D[] {
       for (const s of ap.adorno === 'aretes' ? [-1, 1] : [1]) o.push(bola(V3(s * 1.0, -0.22, -0.05), 0.07, MAT_METAL));
       break;
     case 'piercing_ceja':
-      o.push(bola(V3(0.42, 0.3, 0.93), 0.045, MAT_METAL), bola(V3(0.42, 0.18, 0.95), 0.045, MAT_METAL));
+      // en la punta de la ceja (medido sobre la cara de Ch38)
+      o.push(bola(V3(0.6, 0.24, 0.86), 0.045, MAT_METAL), bola(V3(0.6, 0.12, 0.88), 0.045, MAT_METAL));
       break;
     case 'piercing_nariz':
-      o.push(bola(V3(0.14, -0.22, 1.06), 0.045, MAT_METAL));
+      o.push(bola(V3(0.16, -0.45, 1.0), 0.045, MAT_METAL)); // en el ala de la nariz de Ch38
       break;
     case 'tira_nasal':
       o.push(plano(0.5, 0.11, suave(color), V3(0, -0.05, 1.09)));
@@ -340,12 +342,44 @@ const HUESOS_MIXAMO: Record<NombreHueso, string> = {
 };
 const LADO_HUESO: Partial<Record<NombreHueso, number>> = { hL: -1, cL: -1, manoL: -1, hR: 1, cR: 1, manoR: 1 };
 
+// Materiales de Ch38: su textura tal cual; la tela (blanca) se multiplica por el color del equipo.
+const matsCh38 = new Map<string, THREE.MeshLambertMaterial>();
+function matCh38(orig: THREE.Material, tinte?: THREE.Color): THREE.MeshLambertMaterial {
+  const clave = orig.name + '|' + (tinte ? tinte.getHexString() : '');
+  let m = matsCh38.get(clave);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ map: (orig as THREE.MeshStandardMaterial).map ?? null, color: tinte ?? 0xffffff });
+    if (orig.name === 'ch38_pelo') {
+      m.alphaTest = 0.5; // mechones: se recorta por el alfa de la textura
+      m.side = THREE.DoubleSide;
+    }
+    matsCh38.set(clave, m);
+  }
+  return m;
+}
+
+// peinados y barbas (en unidades de la cabeza vieja; se cuelgan del marco_cabeza de Ch38)
+let piezasCh38: Map<string, THREE.Object3D> | null = null;
+
+export function esModeloCh38() {
+  let si = false;
+  plantilla?.traverse((o) => { if (o.userData.modelo === 'ch38') si = true; });
+  return si;
+}
+
 // Se llama una vez al arrancar; si falla, los jugadores se arman con piezas como antes.
 export async function cargarModeloJugador(): Promise<boolean> {
   try {
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/jugador.glb`);
     plantilla = gltf.scene;
     for (const c of gltf.animations) clips.set(c.name.split('|').pop()!, c);
+    try {
+      const p = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/peinados.glb`);
+      piezasCh38 = new Map();
+      p.scene.traverse((o) => { if (/^(pelo|barba)_/.test(o.name) && !piezasCh38!.has(o.name)) piezasCh38!.set(o.name, o); });
+    } catch (e) {
+      console.warn('Sin peinados para Ch38', e);
+    }
     return true;
   } catch (e) {
     console.warn('Sin modelo GLB del jugador, se usan las piezas', e);
@@ -369,7 +403,7 @@ function buscarHueso(raiz: THREE.Object3D, n: NombreHueso): THREE.Bone | undefin
 // Qué clip de Mixamo usa cada estado (los demás estados siguen con las poses hechas a mano)
 interface ClipPose { nombre: string; tiempo: (dur: number) => number }
 // esperas distintas: cada jugador arranca con una y la va cambiando (así la fila no se ve copiada)
-const ESPERAS = ['idle', 'idle_2', 'gesto', 'idle_3', 'idle_4', 'feliz', 'listo', 'idle_3', 'gesto_2', 'idle_2'];
+const ESPERAS = ['idle', 'idle_2', 'idle_3', 'idle_4', 'listo', 'idle_3', 'idle_2', 'idle_4'];
 const PASO_CAMINAR = 1.66; // metros que avanza un ciclo del clip "caminar"
 const VEL_CAMINAR = 2.6; // por debajo de esta velocidad (m/s) camina; por encima corre
 const PASO_ATRAS = 1.83; // metros que retrocede un ciclo del clip "trote_atras"
@@ -554,6 +588,8 @@ const qTmp2 = new THREE.Quaternion();
 const qTmp3 = new THREE.Quaternion();
 const EJE_Y = new THREE.Vector3(0, 1, 0);
 const eTmp = new THREE.Euler();
+const vTmp = new THREE.Vector3();
+const EJE_Z = new THREE.Vector3(0, 0, 1);
 // Rota el hueso como si fuera un grupo sin rotación de reposo (así sirven las mismas poses): q = Wpadre⁻¹ · R · W
 function girar(h: Hueso, x: number, y: number, z: number) {
   qTmp.setFromEuler(eTmp.set(x, y, z));
@@ -573,11 +609,11 @@ export interface OpcionesModelo {
 const PARADO = { relajado: 0, cintura: 1, cruzados: 2, rodillas: 3, rebote: 4, unaMano: 5, estira: 6, atras: 7, juntas: 8 } as const;
 // [estilo, peso, segundos quieto que hacen falta]: los de descanso solo cuando ya lleva rato parado
 const ESTILOS_PARADO: [number, number, number][] = [
-  [PARADO.relajado, 22, 0], [PARADO.rebote, 18, 0], [PARADO.unaMano, 16, 1.2], [PARADO.cintura, 16, 1.5],
-  [PARADO.cruzados, 10, 3], [PARADO.rodillas, 10, 3], [PARADO.estira, 8, 4], [PARADO.atras, 8, 1.5],
+  [PARADO.relajado, 26, 0], [PARADO.rebote, 22, 0],
+  [PARADO.cruzados, 14, 3], [PARADO.rodillas, 12, 3], [PARADO.estira, 10, 4], [PARADO.atras, 12, 1.5],
 ];
-// En la fila de presentación: posturas formales, cada uno la suya.
-const ESTILOS_FORMAL: number[] = [PARADO.atras, PARADO.juntas, PARADO.cruzados, PARADO.rebote, PARADO.unaMano, PARADO.cintura, PARADO.atras, PARADO.juntas, PARADO.relajado];
+// En la fila de presentación: posturas formales, cada uno la suya. (Sin manos en la cintura: no pegaban.)
+const ESTILOS_FORMAL: number[] = [PARADO.atras, PARADO.juntas, PARADO.cruzados, PARADO.rebote, PARADO.relajado, PARADO.atras, PARADO.juntas, PARADO.cruzados, PARADO.relajado];
 
 export class Modelo3D {
   // estado de la pose de parado de este jugador
@@ -612,6 +648,8 @@ export class Modelo3D {
   private huesos: Record<NombreHueso, Hueso> | null = null;
   private piezasPelo: Map<string, THREE.Object3D> | null = null;
   private peloGLB = new THREE.Group();
+  private ch38 = false;
+  private hombros: { h: Hueso; lado: number }[] = [];
   // animaciones de Mixamo (si el GLB las trae)
   private mixer: THREE.AnimationMixer | null = null;
   private acciones = new Map<string, THREE.AnimationAction>();
@@ -786,18 +824,48 @@ export class Modelo3D {
         o.removeFromParent();
       }
     }
-    // más o menos ancho según la contextura (la cabeza se compensa para no deformarla)
-    const ancho = 1 + (w - 1) * 0.8;
+    // futbolista Ch38 de Mixamo: trae su cara, su pelo y su uniforme (no lleva la cabeza del juego)
+    let ch38 = false;
+    malla.traverse((o) => { if (o.userData.modelo === 'ch38') ch38 = true; });
+    this.ch38 = ch38;
+    // más o menos ancho según la contextura (la cabeza se compensa para no deformarla); Ch38 va igual para todos
+    const ancho = ch38 ? 1 : 1 + (w - 1) * 0.8;
+    // Ch38: su textura con la pintura de cada jugador (piel, pelo, uniforme y chimpunes) hecha en el shader
+    const ap0 = this.op.ap;
+    const personal = ch38 && !!ap0.personalizada;
+    const uni = this.op.uni;
+    const colorPelo = personal && ap0.colorCabello >= 0 ? COLORES_CABELLO[ap0.colorCabello] ?? null : null;
+    const cabello = personal ? ap0.cabello : 'original';
+    const otro = (c: number) => (uni.detalle !== c ? uni.detalle : uni.camiseta !== c ? uni.camiseta : uni.numero);
+    const nB = COLORES_BOTINES.length;
+    const pintura: Record<PiezaCh38, PinturaCh38> = {
+      ch38_piel: personal
+        ? { piel: ap0.piel >= 0 ? PIELES[ap0.piel] ?? null : null, pielBase: CH38_PIEL, ojos: ap0.ojos >= 0 ? COLORES_OJOS[ap0.ojos] ?? null : null,
+          cabello, barba: ap0.barba, colorBarba: colorPelo ?? CH38_CABELLO }
+        : {},
+      ch38_pelo: { cabello, colorPelo },
+      ch38_camiseta: { c1: uni.camiseta, c2: otro(uni.camiseta), c3: uni.numero, diseno: uni.diseno, numero: this.op.numero },
+      ch38_short: { c1: uni.short, c2: otro(uni.short), diseno: uni.disenoShort },
+      ch38_medias: { c1: uni.medias, c2: otro(uni.medias), diseno: uni.disenoMedias },
+      ch38_botin: { estiloBotin: ap0.estiloBotin ?? 0, c1: COLORES_BOTINES[ap0.botines] ?? 0x111111, c2: COLORES_BOTINES[(ap0.botines + 3) % nB] },
+    };
     this.cuerpo.add(malla);
     malla.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isMesh) return;
-      const nombre = (Array.isArray(m.material) ? m.material[0] : m.material).name;
-      m.material = mats[nombre] ?? mats.piel;
+      const orig = Array.isArray(m.material) ? m.material[0] : m.material;
+      if (ch38 && esPiezaCh38(orig.name)) {
+        m.material = materialCh38(orig, orig.name, pintura[orig.name]);
+        // su pelo se ve con sus cortes; con otro peinado se ve el cuero cabelludo pintado y encima la pieza
+        if (orig.name === 'ch38_pelo') m.visible = CORTES_CH38.includes(cabello);
+      } else {
+        m.material = ch38 ? matCh38(orig) : mats[orig.name] ?? mats.piel;
+      }
       m.castShadow = true;
       m.frustumCulled = false; // la caja de reposo no cubre al jugador tirado en el piso
     });
-    alisarMunecas(malla);
+    // el arreglo de muñecas y cuello era para el maniquí; Ch38 ya viene limpio
+    if (!ch38) alisarMunecas(malla);
     unirNormales(malla);
     malla.updateMatrixWorld(true);
     const huesos = {} as Record<NombreHueso, Hueso>;
@@ -837,6 +905,13 @@ export class Modelo3D {
       huesos[n] = { b, quietoPos: b.position.clone(), w: virtual(b), wInvPadre: virtual(b.parent!).invert() };
     }
     this.huesos = huesos;
+    // clavículas (Mixamo: el lado "L" del juego es RightShoulder): suben con el brazo en las poses a mano
+    this.hombros = [];
+    for (const [nombre, lado] of [['RightShoulder', -1], ['LeftShoulder', 1]] as const) {
+      let b: THREE.Bone | undefined;
+      malla.traverse((o) => { if (!b && (o as THREE.Bone).isBone && o.name.endsWith(nombre)) b = o as THREE.Bone; });
+      if (b) this.hombros.push({ h: { b, quietoPos: b.position.clone(), w: orient(b), wInvPadre: orient(b.parent!).invert() }, lado });
+    }
     // la cadera se mueve en las unidades de su padre (Mixamo puede venir en centímetros)
     const escPadre = new THREE.Vector3();
     mTmp.multiplyMatrices(invRaiz, huesos.cadera.b.parent!.matrixWorld).decompose(new THREE.Vector3(), new THREE.Quaternion(), escPadre);
@@ -866,7 +941,25 @@ export class Modelo3D {
     const e0 = { ovalado: [0.118, 0.142, 0.13], redondo: [0.128, 0.134, 0.132], cuadrado: [0.132, 0.145, 0.135], alargado: [0.11, 0.152, 0.126] }[ap.rostro];
     const esc = e0.map((v, i) => v * (cabezaGLB ? this.cabEsc[i] : 0.9));
     this.escCabeza = esc;
-    if (cabezaGLB) {
+    if (ch38) {
+      this.cabezaMalla = new THREE.Group(); // la cara y el pelo ya vienen en el cuerpo de Ch38
+      // peinados, barbas y adornos van en un marco sobre la cabeza (sigue al hueso, en unidades de la cabeza vieja);
+      // el encaje lo calcula el script de Blender (marco_pos / marco_esc)
+      let fit: { pos: number[]; esc: number[] } | null = null;
+      malla.traverse((o) => {
+        const u = o.userData;
+        if (Array.isArray(u.marco_pos) && Array.isArray(u.marco_esc)) fit = { pos: u.marco_pos, esc: u.marco_esc };
+      });
+      if (personal && fit && piezasCh38) {
+        const { pos, esc: e } = fit as { pos: number[]; esc: number[] };
+        const marco = new THREE.Group();
+        marco.position.set(pos[0], pos[1], pos[2]);
+        marco.scale.set(e[0], e[1], e[2]);
+        marco.add(this.peloGLB);
+        this.cabeza.add(marco);
+        this.piezasPelo = piezasCh38;
+      }
+    } else if (cabezaGLB) {
       // cabeza con forma (mandíbula, nariz, cejas, orejas); la UV es la de la esfera, así la cara cae igual
       this.texCara.flipY = false;
       const matCara = new THREE.MeshLambertMaterial({ map: this.texCara });
@@ -894,7 +987,7 @@ export class Modelo3D {
         this.cabeza.add(oreja);
       }
     }
-    this.cabezaMalla.scale.set(esc[0], esc[1], esc[2]);
+    if (!ch38) this.cabezaMalla.scale.set(esc[0], esc[1], esc[2]);
     if (cabezaGLB) this.cabezaMalla.position.set(this.cabPos[0], this.cabPos[1], this.cabPos[2]);
     else this.cabezaMalla.position.set(0, 0.11, 0);
     this.cabeza.add(this.cabezaMalla);
@@ -906,6 +999,7 @@ export class Modelo3D {
   private armarPelo() {
     const { ap } = this.op;
     this.pelo.clear();
+    if (this.ch38 && !ap.personalizada) return; // los jugadores de los equipos: Ch38 tal cual
     const m = suave(COLORES_CABELLO[ap.colorCabello] ?? 0x141210);
     const r = 0.142;
     const cy = 0.13;
@@ -924,6 +1018,9 @@ export class Modelo3D {
         this.peloGLB.add(o);
       }
       for (const n of [`pelo_${BASE_PELO[ap.cabello] ?? ap.cabello}`, `barba_${ap.barba}`]) {
+        // en Ch38 el rapado es su cuero cabelludo pintado (sin pieza encima)
+        // y la barba va pintada en su cara
+        if (this.ch38 && (n === 'pelo_rapado' || n === 'pelo_calvo' || n.startsWith('barba_'))) continue;
         const pieza = this.piezasPelo.get(n);
         if (!pieza) continue;
         const c = pieza.clone();
@@ -1304,10 +1401,20 @@ export class Modelo3D {
         m[12] = -0.2; m[15] = 0.2; m[14] = 0.3;
         break;
       }
-      case POSE.atajada:
-        m[6] = -1.3; m[9] = -1.3; m[8] = -1.2; m[11] = -1.2; m[7] = 0.3; m[10] = -0.3;
-        m[3] = 0.15;
+      case POSE.atajada: // pelota abrazada contra el pecho
+        m[6] = -0.45; m[9] = -0.45; m[8] = -1.2; m[11] = -1.2; m[7] = 0.6; m[10] = -0.6;
+        m[3] = 0.12;
         break;
+      case POSE.lanza: { // arquero que la saca rodando: brazo de atrás hacia adelante, bajo, con un paso
+        k = 16;
+        const q = Math.min(1, t / 0.5);
+        const e = q * q * (3 - 2 * q);
+        m[6] = 0.85 - 1.85 * e; m[8] = -0.15; m[7] = 0.1;
+        m[9] = -0.7; m[11] = -0.6; m[10] = -0.2;
+        m[3] = 0.35 + 0.15 * e; m[2] = 0.88;
+        m[15] = -0.55 * e; m[17] = 0.45 * e; m[12] = 0.25 * e; m[14] = 0.55 * e;
+        break;
+      }
       case POSE.celebra: {
         const b = Math.abs(Math.sin(t * 7));
         m[7] = -2.6; m[10] = 2.6;
@@ -1468,6 +1575,20 @@ export class Modelo3D {
       girar(h.cL, a[8], 0, 0);
       girar(h.hR, a[9], 0, a[10]);
       girar(h.cR, a[11], 0, 0);
+      // brazo arriba del hombro: la clavícula sube con él (si no, la malla se pellizca en el hombro).
+      // El brazo cuelga de la clavícula: se le descuenta ese giro para que la pose quede igual.
+      for (const { h: hh, lado } of this.hombros) {
+        const [x, z] = lado < 0 ? [a[6], a[7]] : [a[9], a[10]];
+        vTmp.set(0, -1, 0).applyEuler(eTmp.set(x, 0, z));
+        const desdeAbajo = Math.acos(THREE.MathUtils.clamp(-vTmp.y, -1, 1)); // 0 colgando, π arriba
+        const sube = Math.min(0.55, Math.max(0, desdeAbajo - 1.15) * 0.4);
+        if (sube <= 0) continue;
+        qTmp2.setFromAxisAngle(EJE_Z, lado * sube);
+        hh.b.quaternion.copy(hh.wInvPadre).multiply(qTmp2).multiply(hh.w);
+        const brazo = lado < 0 ? h.hL : h.hR;
+        qTmp3.copy(qTmp2).invert().multiply(qTmp.setFromEuler(eTmp.set(x, 0, z)));
+        brazo.b.quaternion.copy(brazo.wInvPadre).multiply(qTmp3).multiply(brazo.w);
+      }
       girar(h.mL, a[12], 0, a[13]);
       girar(h.rL, a[14], 0, 0);
       girar(h.mR, a[15], 0, a[16]);

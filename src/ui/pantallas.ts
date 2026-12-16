@@ -752,7 +752,7 @@ export function pantallaAjustes(app: App) {
     h('span', { class: 'etq' }, 'Música de los menús'), rango(a.musica, (n) => { a.musica = n; audio.aplicarVolumen(); }),
     h('span', { class: 'etq' }, 'Volumen de la tribuna'), rango(a.tribuna, (n) => (a.tribuna = n)),
     h('span', { class: 'etq' }, 'Narrador'), selector([{ id: 'clonada', nombre: 'Voz clonada de Deggy' }, { id: 'sistema', nombre: 'Voz del sistema' }, { id: 'apagado', nombre: 'Sin narrador' }] as const, () => a.voz, (v) => { a.voz = v; guardar(); }),
-    h('span', { class: 'etq' }, 'Banco de voz clonada'), h('span', {}, narrador.tieneBanco ? 'Listo: se usan tus frases grabadas (y la voz del sistema para los nombres).' : 'Todavía no hay frases generadas: narra la voz del sistema.'),
+    h('span', { class: 'etq' }, 'Voz de Deggy'), h('span', {}, narrador.vozDeggyLista ? 'Conectada: narra la voz entrenada de Deggy.' : 'Sin conexión: prende el servidor de Voz Deggy (puerto 5633). Mientras tanto narra la voz del sistema.'),
     h('span', { class: 'etq' }, 'Subtítulos del narrador'), selector([{ id: true, nombre: 'Activados' }, { id: false, nombre: 'Desactivados' }], () => a.subtitulos, (v) => { a.subtitulos = v; guardar(); }),
     h('span', { class: 'etq' }, 'Calidad gráfica'), selector([{ id: 'alta', nombre: 'Alta' }, { id: 'media', nombre: 'Media' }, { id: 'baja', nombre: 'Baja' }] as const, () => a.calidad, (q) => { a.calidad = q; motor.calidad(q); guardar(); }),
     h('span', { class: 'etq' }, 'Probar la voz'), boton('Escuchar al narrador', () => narrador.decir('gol', { j: 'Quispe', e: 'Deggy Labs FC' }, 4), { icono: 'voz', clase: 'chico' }),

@@ -7,12 +7,13 @@ interface Ambiente { cielo: number; niebla: number; nieblaCerca: number; nieblaL
 export type Tiempo = 'soleado' | 'nublado' | 'lluvia' | 'tormenta' | 'nieve' | 'aguanieve';
 
 const AMB: Record<Tiempo, Ambiente> = {
-  soleado: { cielo: 0x8ec9f0, niebla: 0xb9dcf2, nieblaCerca: 160, nieblaLejos: 420, sol: 1.25, hemi: 1.0, lluvia: 0, nieve: 0 },
-  nublado: { cielo: 0x9aa5b1, niebla: 0xa7b0ba, nieblaCerca: 120, nieblaLejos: 330, sol: 0.55, hemi: 1.0, lluvia: 0, nieve: 0 },
-  lluvia: { cielo: 0x5d6873, niebla: 0x6c7682, nieblaCerca: 60, nieblaLejos: 230, sol: 0.35, hemi: 0.8, lluvia: 1, nieve: 0 },
-  tormenta: { cielo: 0x2f363f, niebla: 0x3a424c, nieblaCerca: 45, nieblaLejos: 190, sol: 0.25, hemi: 0.65, lluvia: 1.6, nieve: 0 },
-  nieve: { cielo: 0xb7c2cc, niebla: 0xd5dde4, nieblaCerca: 50, nieblaLejos: 210, sol: 0.5, hemi: 1.05, lluvia: 0, nieve: 1 },
-  aguanieve: { cielo: 0x9aa4ae, niebla: 0xb9c2ca, nieblaCerca: 55, nieblaLejos: 215, sol: 0.42, hemi: 0.95, lluvia: 0.55, nieve: 0.45 },
+  // más sol directo y menos luz pareja: sombras marcadas y colores con cuerpo (el tono ACES los acomoda)
+  soleado: { cielo: 0x8ec9f0, niebla: 0xb9dcf2, nieblaCerca: 180, nieblaLejos: 460, sol: 2.6, hemi: 0.85, lluvia: 0, nieve: 0 },
+  nublado: { cielo: 0x9aa5b1, niebla: 0xa7b0ba, nieblaCerca: 150, nieblaLejos: 380, sol: 1.2, hemi: 1.15, lluvia: 0, nieve: 0 },
+  lluvia: { cielo: 0x5d6873, niebla: 0x6c7682, nieblaCerca: 95, nieblaLejos: 300, sol: 0.7, hemi: 0.95, lluvia: 1, nieve: 0 },
+  tormenta: { cielo: 0x2f363f, niebla: 0x3a424c, nieblaCerca: 75, nieblaLejos: 260, sol: 0.5, hemi: 0.75, lluvia: 1.6, nieve: 0 },
+  nieve: { cielo: 0xb7c2cc, niebla: 0xd5dde4, nieblaCerca: 80, nieblaLejos: 280, sol: 1.0, hemi: 1.15, lluvia: 0, nieve: 1 },
+  aguanieve: { cielo: 0x9aa4ae, niebla: 0xb9c2ca, nieblaCerca: 85, nieblaLejos: 285, sol: 0.85, hemi: 1.05, lluvia: 0.55, nieve: 0.45 },
 };
 // De noche el cielo se oscurece y alumbran los reflectores (luz fija, algo fría).
 const CIELO_NOCHE = 0x0c1220;
@@ -20,7 +21,7 @@ const nocturno = (a: Ambiente): Ambiente => ({
   ...a,
   cielo: new THREE.Color(a.cielo).lerp(new THREE.Color(CIELO_NOCHE), 0.85).getHex(),
   niebla: new THREE.Color(a.niebla).lerp(new THREE.Color(0x101827), 0.8).getHex(),
-  sol: 0.75, hemi: a.hemi * 0.38,
+  sol: 1.4, hemi: a.hemi * 0.38,
 });
 
 // Cada partido tiene UN tipo de día y el clima solo se mueve dentro de él (como en la vida real):
@@ -92,6 +93,8 @@ export class ClimaVivo {
     this.cielo.setHex(this.amb.cielo);
     this.nieblaCol.setHex(this.amb.niebla);
     escena.background = this.cielo.clone();
+    escena.userData.tono = THREE.ACESFilmicToneMapping;
+    escena.userData.exposicion = 1.05;
     escena.fog = new THREE.Fog(this.nieblaCol, this.amb.nieblaCerca, this.amb.nieblaLejos);
     this.hemi = new THREE.HemisphereLight(0xdfefff, 0x3a5a2a, this.amb.hemi);
     escena.add(this.hemi);
@@ -213,10 +216,10 @@ export class ClimaVivo {
       this.relampago -= dt;
       flash = this.relampago > 0.25 || (this.relampago > 0.1 && this.relampago < 0.16) ? 1.6 : 0;
     }
-    this.sol.intensity = Math.max(this.amb.sol, L * 0.95) + flash;
-    this.hemi.intensity = Math.max(this.amb.hemi, L * 0.62) + flash * 0.5;
+    this.sol.intensity = Math.max(this.amb.sol, L * (this.noche ? 1.9 : 1.5)) + flash * 1.6;
+    this.hemi.intensity = Math.max(this.amb.hemi, L * 0.6) + flash * 0.6;
     this.sol.color.copy(this.colorSol).lerp(new THREE.Color(0xf4f8ff), L);
-    this.relleno.intensity = L * 0.6;
+    this.relleno.intensity = L * 1.1;
     this.relleno.position.set(foco.x + 45, 60, foco.z - 35);
     this.relleno.target.position.set(foco.x, 0, foco.z);
     (this.escena.background as THREE.Color).copy(this.cielo);

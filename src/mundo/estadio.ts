@@ -58,17 +58,9 @@ function texturaCesped(): THREE.CanvasTexture {
   const H = Math.round(ma * s);
   return texturaCanvas(W, H, (c) => {
     const r = semilla(7);
-    // franjas de corte (claras y oscuras, como cancha recién podada)
-    const franjas = 20;
-    for (let i = 0; i < franjas; i++) {
-      c.fillStyle = i % 2 ? '#3d7f33' : '#4a9440';
-      c.fillRect((i * W) / franjas, 0, W / franjas + 1, H);
-    }
-    // corte cruzado suave a lo ancho
-    for (let i = 0; i < 12; i++) {
-      c.fillStyle = i % 2 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.025)';
-      c.fillRect(0, (i * H) / 12, W, H / 12 + 1);
-    }
+    // color base; las franjas de corte se pintan en el shader (cambian con el ángulo de la cámara)
+    c.fillStyle = '#2f6f2a';
+    c.fillRect(0, 0, W, H);
     // manchas grandes: zonas más secas o más tupidas
     for (let i = 0; i < 1400; i++) {
       const x = r() * W, y = r() * H, rad = 10 + r() * 60;
@@ -227,7 +219,7 @@ export class Estadio {
   private reflectores: THREE.Mesh[] = [];
   private halos: THREE.Sprite[] = [];
   private cesped: THREE.Mesh;
-  private matCesped: THREE.MeshLambertMaterial;
+  private matCesped: THREE.MeshStandardMaterial;
   redes: THREE.Group[] = [];
   private saltoTribuna = 0;
   arcoGrupo: THREE.Group[] = [];
@@ -244,7 +236,9 @@ export class Estadio {
     pista.position.y = -0.01;
     g.add(pista);
     // césped con líneas
-    this.matCesped = new THREE.MeshLambertMaterial({ map: texturaCesped() });
+    const mapaCancha = texturaCesped();
+    mapaCancha.anisotropy = 16; // líneas nítidas también a lo lejos
+    this.matCesped = new THREE.MeshStandardMaterial({ map: mapaCancha, roughness: 0.92, metalness: 0 });
     this.usarDetalle();
     this.cesped = new THREE.Mesh(new THREE.PlaneGeometry(LARGO + MARGEN * 2, ANCHO + MARGEN * 2), this.matCesped);
     this.cesped.rotation.x = -Math.PI / 2;
@@ -514,23 +508,51 @@ export class Estadio {
     });
   }
 
-  // Mezcla el detalle fino en el shader. Si existe /texturas/cesped.jpg (una foto de pasto), se usa esa.
+  // Césped en el shader: franjas de corte que brillan según de dónde se miren (el pasto de cada franja
+  // está echado para un lado), manchas suaves de pasto más seco o más tupido y hojitas finas.
+  // Si existe /texturas/cesped.jpg (una foto de pasto), se usa para las hojitas.
   private usarDetalle() {
     const u = {
       mapaDetalle: { value: texturaDetalle() as THREE.Texture },
       escalaDetalle: { value: 1.0 },
-      fuerzaDetalle: { value: 0.55 },
+      fuerzaDetalle: { value: 0.6 },
+      largoCesped: { value: LARGO + MARGEN * 2 },
     };
     this.matCesped.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D mapaDetalle;\nuniform float escalaDetalle;\nuniform float fuerzaDetalle;')
+        .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+          uniform sampler2D mapaDetalle;
+          uniform float escalaDetalle;
+          uniform float fuerzaDetalle;
+          uniform float largoCesped;
+          varying vec3 vMundo;
+          float azarC(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float ruidoC(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(azarC(i), azarC(i + vec2(1.0, 0.0)), f.x), mix(azarC(i + vec2(0.0, 1.0)), azarC(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          // -1 / 1 alternado, con el borde suavizado según el tamaño del píxel
+          float franjaC(float t) { float s = sin(3.14159265 * t); return clamp(s / (fwidth(s) * 1.5 + 1e-4), -1.0, 1.0); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          // dos escalas para que no se note la repetición
+          vec2 w = vMundo.xz;
+          vec3 vista = normalize(cameraPosition - vMundo);
+          // franjas a lo largo (20) y un corte cruzado más suave a lo ancho
+          float lado = franjaC((w.x + largoCesped * 0.5) / (largoCesped / 20.0));
+          float cruz = franjaC(w.y / 6.5);
+          float brillo = lado * (0.1 + 0.08 * clamp(vista.x * 1.8, -1.0, 1.0)) + cruz * 0.03;
+          // manchas: pasto más seco (amarillento) o más tupido (oscuro)
+          float m = ruidoC(w / 9.0) * 0.55 + ruidoC(w / 2.6 + 13.0) * 0.3 + ruidoC(w * 0.9 + 7.0) * 0.15;
+          vec3 mancha = mix(vec3(0.84, 0.93, 0.88), vec3(1.07, 1.05, 0.9), smoothstep(0.25, 0.8, m));
+          // hojitas en dos escalas para que no se note la repetición
           float d1 = dot(texture2D(mapaDetalle, vMapUv * vec2(75.0, 50.0)).rgb, vec3(0.299, 0.587, 0.114));
           float d2 = dot(texture2D(mapaDetalle, vMapUv * vec2(17.0, 11.3) + 0.37).rgb, vec3(0.299, 0.587, 0.114));
           float det = (d1 * 0.7 + d2 * 0.3) * escalaDetalle * 2.0;
-          diffuseColor.rgb *= mix(1.0, det, fuerzaDetalle);`);
+          diffuseColor.rgb *= mancha * (1.0 + brillo) * mix(1.0, det, fuerzaDetalle);`);
     };
     const img = new Image();
     img.onload = () => {
@@ -569,6 +591,7 @@ export class Estadio {
   mojado(v: number, nieve = 0) {
     this.matCesped.color.setRGB(1 - v * 0.25 - nieve * 0.25, 1 - v * 0.18 - nieve * 0.35, 1 - v * 0.2 - nieve * 0.2);
     this.matCesped.emissive.setRGB(nieve * 0.5, nieve * 0.52, nieve * 0.56);
+    this.matCesped.roughness = 0.92 - v * 0.42; // mojado brilla con la luz
   }
 
   // Banderas que flamean en las tribunas y un banderolón de la hinchada local.

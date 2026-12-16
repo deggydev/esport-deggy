@@ -42,6 +42,10 @@ export class Motor {
   }
 
   render() {
+    // cada escena elige su tono (el partido usa ACES, tipo cine/TV; los menús quedan como estaban)
+    const ud = this.escena?.userData;
+    this.renderer.toneMapping = (ud?.tono as THREE.ToneMapping | undefined) ?? THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = (ud?.exposicion as number | undefined) ?? 1;
     if (this.escena && this.camara) this.renderer.render(this.escena, this.camara);
     else this.renderer.clear();
   }

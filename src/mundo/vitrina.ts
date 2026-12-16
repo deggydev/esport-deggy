@@ -8,7 +8,7 @@ import { motor } from '../nucleo/motor';
 interface Figura { m: Modelo3D; pose: Pose; base: THREE.Vector3; ang: number; turno: number }
 
 // Lobby: animaciones de Mixamo que van rotando (festejos, saltos, gestos y jugadas sin pelota).
-const LOBBY = ['feliz', 'salto', 'gesto', 'chalaca', 'saltito', 'gesto_2', 'rodillas', 'cabezazo_2', 'idle_2', 'penal', 'listo', 'feliz', 'idle_4', 'salto'];
+const LOBBY = ['salto', 'chalaca', 'saltito', 'rodillas', 'cabezazo_2', 'idle_2', 'penal', 'listo', 'idle_4', 'salto', 'cabezazo', 'idle_3'];
 // Antes del partido: esperas variadas (con más peso), en guardia o arengando con el puño.
 const GESTOS_PREVIA: number[] = [POSE.normal, POSE.normal, POSE.normal, POSE.listo, POSE.puno];
 

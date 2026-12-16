@@ -24,6 +24,7 @@ import type { Hud } from '../ui/hud';
 import { datos } from '../nucleo/guardado';
 import { ligaPorId, type Liga } from '../datos/ligas';
 
+const manoTmp = new THREE.Vector3();
 export interface ConfigPartido {
   local: Equipo;
   rival: Equipo;
@@ -80,6 +81,8 @@ export class Partido {
   escalaReloj: number;
   dueno: Jugador | null = null;
   enManos = false;
+  // arquero que ya echó el brazo atrás para sacarla rodando (la suelta a mitad del movimiento)
+  private saquePendiente: { arq: Jugador; obj: Jugador; t: number } | null = null;
   pasoAtras: Jugador | null = null; // en el saque del medio, el que recibe toca para atrás
   ultimoToque: Jugador | null = null;
   ultimoPase: { de: Jugador; a: Jugador | null; t: number } | null = null;
@@ -391,10 +394,29 @@ export class Partido {
       return;
     }
     if (this.enManos) {
-      const m = j.modelo.puntoMano(true);
-      p.pos.set(j.pos.x + j.frente.x * 0.35, 1.0 + j.salto, j.pos.z + j.frente.z * 0.35);
-      if (m.y > 0.3 && j.estado === 'lateral') p.pos.y = 2.1;
+      // la pelota va en las manos del modelo: entre las dos, o en la que lanza
+      const fr = j.frente;
+      if (j.estado === 'lanza') {
+        j.modelo.puntoMano(false, p.pos);
+        p.pos.y -= 0.08;
+        p.pos.x += fr.x * 0.06;
+        p.pos.z += fr.z * 0.06;
+      }
+      else {
+        j.modelo.puntoMano(true, p.pos).add(j.modelo.puntoMano(false, manoTmp)).multiplyScalar(0.5);
+        p.pos.x += fr.x * 0.13;
+        p.pos.z += fr.z * 0.13;
+        if (j.estado === 'lateral') p.pos.y += 0.06;
+      }
+      // la malla todavía no se armó: en el pecho
+      if (Math.hypot(p.pos.x - j.pos.x, p.pos.z - j.pos.z) > 1.5) p.pos.set(j.pos.x + fr.x * 0.35, 1.1 + j.salto, j.pos.z + fr.z * 0.35);
+      p.pos.y = Math.max(p.pos.y, R);
       p.vel.set(0, 0, 0);
+      const sp = this.saquePendiente;
+      if (sp && sp.arq === j) {
+        sp.t -= dt;
+        if (sp.t <= 0) this.soltarSaqueMano();
+      }
       return;
     }
     if (j.lujo) {
@@ -494,6 +516,7 @@ export class Partido {
   }
 
   darPelota(j: Jugador, manos = false) {
+    this.saquePendiente = null;
     if (this.pasoAtras && this.pasoAtras !== j) this.pasoAtras = null;
     const antes = this.ultimoToque;
     this.dueno = j;
@@ -521,6 +544,7 @@ export class Partido {
   }
 
   soltarPelota() {
+    this.saquePendiente = null;
     this.dueno = null;
     this.enManos = false;
   }
@@ -985,15 +1009,24 @@ export class Partido {
 
   // Arquero con la pelota en las manos: la lanza con la mano a un compañero (rasante, a los pies).
   saqueMano(arq: Jugador, obj: Jugador) {
+    if (this.saquePendiente) return;
+    arq.ang = Math.atan2(obj.pos.x - arq.pos.x, obj.pos.z - arq.pos.z); // de frente al compañero
+    arq.vel.set(0, 0, 0);
+    arq.cambiar('lanza');
+    arq.cdAccion = 1;
+    this.saquePendiente = { arq, obj, t: 0.3 };
+  }
+
+  private soltarSaqueMano() {
+    const { arq, obj } = this.saquePendiente!;
+    this.saquePendiente = null;
     const p = this.pelota;
-    const desde = new THREE.Vector3(arq.pos.x + arq.frente.x * 0.5, 1.5, arq.pos.z + arq.frente.z * 0.5);
-    p.pos.copy(desde);
+    const desde = p.pos.clone();
     const d = dist2(desde.x, desde.z, obj.pos.x, obj.pos.z);
     const T = 0.45 + d * 0.03;
     const v = resolverGlobo(desde, obj.pos.clone().addScaledVector(obj.vel, T * 0.5), T, new THREE.Vector3(), this.clima.mojado);
     this.soltarPelota();
     p.vel.copy(v);
-    arq.cambiar('lateral');
     arq.cdToque = 0.5;
     this.ultimoToque = arq;
     this.tToque = 0;
@@ -1001,7 +1034,6 @@ export class Partido {
     obj.esperaPase = true;
     if (arq.eq === 0 && !this.demo) this.cambiarControl(obj);
     audio.patada(0.2);
-    setTimeout(() => arq.estado === 'lateral' && arq.cambiar('libre'), 450);
   }
 
   // Arquero: despeje largo de volea hasta la media cancha (o al compañero elegido).
@@ -1785,8 +1817,7 @@ export class Partido {
 
   pausar(v: boolean) {
     this.pausado = v;
-    if (v) speechSynthesis.pause?.();
-    else speechSynthesis.resume?.();
+    narrador.pausar(v);
   }
 }
 

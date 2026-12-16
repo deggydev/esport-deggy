@@ -13,3 +13,6 @@ Thumbs.db
 assets/mixamo/
 # copias automáticas de Blender
 *.blend1
+# Blender de Ch38 (765 MB; se rehace con herramientas/blender/jugador_ch38.py)
+herramientas/blender/jugador_ch38.blend
+__pycache__/

@@ -4,8 +4,12 @@ import { elegir } from '../nucleo/util';
 
 interface Clip { archivo: string; texto: string }
 
-// Narrador: elige qué decir según lo que pasa y lo dice con la voz clonada (frases grabadas)
-// o con la voz del sistema cuando hace falta decir nombres.
+// Servidor local de la voz de Deggy (proyecto Voz Deggy, Piper): responde cada frase en ~0,1 s.
+const URL_VOZ = (import.meta.env.VITE_VOZ_URL as string | undefined) ?? 'http://127.0.0.1:5633';
+const MAX_CACHE = 80;
+
+// Narrador: elige qué decir según lo que pasa y lo dice con la voz entrenada de Deggy
+// (servidor local); si el servidor no está prendido, usa la voz del sistema.
 export class Narrador {
   private banco: Record<string, Clip[]> = {};
   private voz: SpeechSynthesisVoice | null = null;
@@ -15,6 +19,9 @@ export class Narrador {
   private ultimo: Record<string, number> = {};
   private ultimoTexto = '';
   private audioActual: HTMLAudioElement | null = null;
+  private servidor = false;
+  private turno = 0; // cada frase nueva o callar() invalida los audios que todavía están en camino
+  private cache = new Map<string, string>(); // velocidad|texto → URL del audio ya generado
   alSubtitulo: ((t: string) => void) | null = null;
   activo = true;
 
@@ -40,10 +47,74 @@ export class Narrador {
     };
     elegirVoz();
     speechSynthesis.onvoiceschanged = elegirVoz;
+    await this.revisarServidor();
+  }
+
+  // Si el servidor no responde, se vuelve a probar cada 15 s (puede prenderse con el juego abierto).
+  private async revisarServidor() {
+    try {
+      const r = await fetch(URL_VOZ + '/salud', { signal: AbortSignal.timeout(1500) });
+      this.servidor = r.ok;
+    } catch {
+      this.servidor = false;
+    }
+    if (!this.servidor) setTimeout(() => this.revisarServidor(), 15000);
   }
 
   get tieneBanco() {
     return Object.keys(this.banco).length > 0;
+  }
+
+  get vozDeggyLista() {
+    return this.servidor;
+  }
+
+  private get usarDeggy() {
+    return this.servidor && datos.ajustes.voz === 'clonada';
+  }
+
+  private async pedirAudio(texto: string, velocidad: number): Promise<string> {
+    const clave = velocidad + '|' + texto;
+    const guardado = this.cache.get(clave);
+    if (guardado) return guardado;
+    const r = await fetch(URL_VOZ + '/hablar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto, velocidad }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) throw new Error('voz ' + r.status);
+    const url = URL.createObjectURL(await r.blob());
+    this.cache.set(clave, url);
+    if (this.cache.size > MAX_CACHE) {
+      const [viejo, u] = this.cache.entries().next().value!;
+      this.cache.delete(viejo);
+      URL.revokeObjectURL(u);
+    }
+    return url;
+  }
+
+  // Dice el texto con la voz de Deggy. Si el servidor falla, cae a la voz del sistema.
+  private async hablarDeggy(texto: string, velocidad: number, prioridad: number, alFallar: () => void) {
+    const mio = ++this.turno;
+    try {
+      const url = await this.pedirAudio(texto, velocidad);
+      if (mio !== this.turno) return; // mientras llegaba, se pidió otra frase o se calló
+      const a = new Audio(url);
+      a.volume = Math.min(1, datos.ajustes.volumen * 1.1);
+      this.audioActual = a;
+      a.onended = () => mio === this.turno && this.terminar();
+      a.onloadedmetadata = () => {
+        if (mio === this.turno) this.finHablar = performance.now() / 1000 + a.duration + 0.2;
+      };
+      this.prioridadActual = prioridad;
+      await a.play();
+    } catch {
+      if (mio !== this.turno) return;
+      this.servidor = false;
+      setTimeout(() => this.revisarServidor(), 15000);
+      alFallar();
+    }
   }
 
   // prioridad: 1 relleno, 2 jugada, 3 ocasión, 4 gol/penal/final (interrumpe)
@@ -114,7 +185,17 @@ export class Narrador {
 
   // Voz grave y pausada para la firma de la intro (sin subtítulo).
   firma(texto: string) {
-    if (!('speechSynthesis' in window) || datos.ajustes.voz === 'apagado') return;
+    if (datos.ajustes.voz === 'apagado') return;
+    if (this.usarDeggy) {
+      this.callar();
+      this.hablarDeggy(texto, 0.85, 0, () => this.firmaSistema(texto));
+      return;
+    }
+    this.firmaSistema(texto);
+  }
+
+  private firmaSistema(texto: string) {
+    if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(texto);
     if (this.voz) u.voice = this.voz;
     u.lang = this.voz?.lang ?? 'es-419';
@@ -126,6 +207,17 @@ export class Narrador {
 
   private hablar(texto: string, prioridad: number, emocion: boolean) {
     this.subtitulo(texto);
+    if (this.usarDeggy) {
+      this.hablando = true;
+      this.prioridadActual = prioridad;
+      this.finHablar = performance.now() / 1000 + texto.length / 13 + 1;
+      this.hablarDeggy(texto, emocion ? 1.15 : 1.05, prioridad, () => this.hablarSistema(texto, prioridad, emocion));
+      return;
+    }
+    this.hablarSistema(texto, prioridad, emocion);
+  }
+
+  private hablarSistema(texto: string, prioridad: number, emocion: boolean) {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(texto);
     if (this.voz) u.voice = this.voz;
@@ -151,7 +243,17 @@ export class Narrador {
     this.alSubtitulo?.('');
   }
 
+  pausar(v: boolean) {
+    if (v) speechSynthesis.pause?.();
+    else speechSynthesis.resume?.();
+    if (this.audioActual) {
+      if (v) this.audioActual.pause();
+      else this.audioActual.play().catch(() => this.terminar());
+    }
+  }
+
   callar() {
+    this.turno++;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (this.audioActual) {
       this.audioActual.pause();

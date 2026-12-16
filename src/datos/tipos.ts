@@ -1,7 +1,7 @@
 export type Posicion = 'POR' | 'DEF' | 'MED' | 'DEL';
 
 export type EstiloCabello =
-  | 'calvo' | 'rapado' | 'corto' | 'peinado' | 'flequillo' | 'rulos' | 'afro'
+  | 'original' | 'degradado' | 'rapado_lados' | 'cresta' | 'copete' | 'volumen' | 'melena' | 'calvo' | 'rapado' | 'corto' | 'peinado' | 'flequillo' | 'rulos' | 'afro'
   | 'largo' | 'cola' | 'mono' | 'hippie' | 'mohicano' | 'trenzas'
   | 'cola_cerquillo' | 'twists' | 'rastas' | 'trenzas_pegadas' | 'high_top' | 'crespo' | 'moñitos' | 'moño_mechones' | 'codino';
 export type Barba = 'ninguna' | 'tres_dias' | 'candado' | 'chivo' | 'bigote' | 'completa';
@@ -12,6 +12,9 @@ export type Accesorio = 'ninguno' | 'vincha' | 'cintillo';
 export type Adorno = 'ninguno' | 'aretes' | 'arete' | 'piercing_ceja' | 'piercing_nariz' | 'tira_nasal' | 'curita' | 'pintura';
 
 export interface Apariencia {
+  // Con el futbolista Ch38: true = creado en el creador (se le aplican piel, ojos, peinado y adornos).
+  // piel, ojos y colorCabello en -1 = los de Ch38 tal cual.
+  personalizada?: boolean;
   piel: number;
   rostro: Rostro;
   cabello: EstiloCabello;
@@ -26,6 +29,7 @@ export interface Apariencia {
   altura: number; // 0.92 – 1.08
   contextura: number; // 0.9 – 1.15
   botines: number;
+  estiloBotin?: number; // 0 original de Ch38, 1 de color, 2 dos colores, 3 suela de color, 4 punta de otro color
   foto?: string; // cara recortada (dataURL)
 }
 
@@ -47,12 +51,20 @@ export interface DatosJugador {
   creado?: boolean;
 }
 
+export type DisenoCamiseta = 'liso' | 'rayas' | 'aros' | 'mitades' | 'banda' | 'franja' | 'mangas' | 'cuadros' | 'v' | 'hombros' | 'rayitas';
+export type DisenoShort = 'liso' | 'franja' | 'borde' | 'franja_borde';
+export type DisenoMedias = 'liso' | 'aros' | 'borde';
+
 export interface Uniforme {
   camiseta: number;
   detalle: number;
   short: number;
   medias: number;
   numero: number;
+  // diseños pintados sobre la ropa de Ch38 (el color 2 es "detalle")
+  diseno?: DisenoCamiseta;
+  disenoShort?: DisenoShort;
+  disenoMedias?: DisenoMedias;
 }
 
 export interface Equipo {

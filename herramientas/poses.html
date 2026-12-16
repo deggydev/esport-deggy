@@ -55,18 +55,48 @@
     varias.length = 0;
     for (const [cabello, adorno, piel] of nuevos) varias.push({ ...ap, cabello, adorno, piel, colorAccesorio: 0 });
   }
+  // vista=ch38 / ch38b: jugadores creados sobre Ch38 (piel, ojos, peinado, barba, adornos)
+  if (vista === 'ch38' || vista === 'ch38b') {
+    const base = { ...ap, personalizada: true, piel: -1, ojos: -1, colorCabello: -1, cabello: 'original', barba: 'ninguna', adorno: 'ninguno' };
+    const combos = vista === 'ch38'
+      ? [{}, { piel: 7, cabello: 'afro', ojos: 0 }, { piel: 4, cabello: 'calvo', barba: 'completa' }, { piel: 2, cabello: 'rapado', adorno: 'aretes', ojos: 3 }, { piel: 0, cabello: 'largo', colorCabello: 5, ojos: 2 }]
+      : [{ colorCabello: 4 }, { piel: 5, cabello: 'rastas', adorno: 'piercing_nariz' }, { piel: 3, cabello: 'mohicano', adorno: 'piercing_ceja', barba: 'candado' }, { piel: 6, cabello: 'twists', barba: 'chivo' }, { piel: 1, cabello: 'peinado', colorCabello: 8, barba: 'bigote', adorno: 'arete' }];
+    varias.length = 0;
+    for (const c of combos) varias.push({ ...base, ...c });
+  }
+  // vista=ch38cortes / ch38cortes2: cortes hechos con el pelo de Ch38 (con ?giro=3.14 se ven de espalda)
+  if (vista === 'ch38cortes' || vista === 'ch38cortes2') {
+    const base = { ...ap, personalizada: true, piel: -1, ojos: -1, colorCabello: -1, cabello: 'original', barba: 'ninguna', adorno: 'ninguno' };
+    const combos = vista === 'ch38cortes'
+      ? [{}, { cabello: 'degradado', piel: 3 }, { cabello: 'rapado_lados', piel: 5, barba: 'tres_dias' }, { cabello: 'cresta', piel: 6 }, { cabello: 'copete', piel: 2, barba: 'candado' }]
+      : [{ cabello: 'volumen', piel: 4 }, { cabello: 'melena', piel: 1, colorCabello: 3 }, { cabello: 'degradado', piel: 7, barba: 'completa' }, { cabello: 'copete', colorCabello: 5, piel: 0 }, { cabello: 'cresta', colorCabello: 8, piel: 3, barba: 'chivo' }];
+    varias.length = 0;
+    for (const c of combos) varias.push({ ...base, ...c });
+  }
+  // vista=uniformes / uniformes-espalda: los diseños de camiseta, short, medias y chimpunes
+  const disenos = ['liso', 'rayas', 'aros', 'mitades', 'banda', 'franja', 'mangas', 'cuadros', 'v', 'hombros', 'rayitas'];
+  const unis = vista.startsWith('uniformes')
+    ? disenos.map((d, i) => ({ ...EQUIPOS[i % EQUIPOS.length].local, diseno: d, disenoShort: ['liso', 'franja', 'borde', 'franja_borde'][i % 4], disenoMedias: ['liso', 'aros', 'borde'][i % 3] }))
+    : null;
+  if (unis) {
+    lista.length = unis.length;
+    varias.length = 0;
+    for (let i = 0; i < unis.length; i++) varias.push({ ...ap, personalizada: true, piel: [-1, 3, 5, 2, 6, 4][i % 6], ojos: -1, colorCabello: -1, cabello: ['original', 'degradado', 'copete', 'rapado_lados', 'cresta', 'volumen'][i % 6], barba: 'ninguna', adorno: 'ninguno', botines: i % 8, estiloBotin: i % 5 });
+    for (let i = 0; i < unis.length; i++) lista[i] = ['u' + i, POSE.normal, 0, 0];
+  }
   const grupo = vista === 'grupo' || vista === 'grupo-espalda' || vista === 'grupo-lado';
-  const cara = vista === 'cara' || vista.startsWith('peinados');
+  const cara = vista === 'cara' || vista.startsWith('peinados') || vista.startsWith('ch38');
   if (cara || grupo) lista.length = cara ? varias.length : 3;
   const modelos = lista.map(([n, estado, t, vel], i) => {
-    const apI = cara ? varias[i] : grupo ? [varias[0], { ...ap, cabello: 'peinado', barba: 'candado', piel: 2 }, { ...ap, cabello: 'corto', piel: 5, colorCabello: 1 }][i] : ap;
-    const m = new Modelo3D({ ap: apI, uni: i % 2 ? EQUIPOS[1].local : EQUIPOS[0].local, numero: 10 + i, apellido: n, arquero: n === 'estirada' || n === 'listo' });
+    const apI = cara || unis ? varias[i] : grupo ? [varias[0], { ...ap, cabello: 'peinado', barba: 'candado', piel: 2 }, { ...ap, cabello: 'corto', piel: 5, colorCabello: 1 }][i] : ap;
+    const m = new Modelo3D({ ap: apI, uni: unis ? unis[i] : i % 2 ? EQUIPOS[1].local : EQUIPOS[0].local, numero: 10 + i, apellido: n, arquero: n === 'estirada' || n === 'listo' });
     m.raiz.position.set((i - (lista.length - 1) / 2) * 1.3, 0, 0);
     if (vista === 'lado') m.raiz.rotation.y = Math.PI / 2;
-    if (vista === 'espalda') m.raiz.rotation.y = Math.PI;
+    if (vista === 'espalda' || vista === 'uniformes-espalda') m.raiz.rotation.y = Math.PI;
+    if (unis) m.raiz.position.x = (i - (lista.length - 1) / 2) * 0.72;
     esc.add(m.raiz);
     const p = poseNueva();
-    p.estado = cara || grupo ? POSE.normal : estado; p.t = t; p.vel = cara || grupo ? 0 : vel; p.fase = 1.2;
+    p.estado = cara || grupo || unis ? POSE.normal : estado; p.t = t; p.vel = cara || grupo || unis ? 0 : vel; p.fase = 1.2;
     if (n === 'tarjeta') m.mostrarTarjeta('amarilla');
     for (let k = 0; k < 120; k++) m.posar(p, 1 / 30);
     return m;
@@ -95,7 +125,30 @@
     cam.position.set(0.15, 0.45, 2.1);
     cam.lookAt(0.15, 0.15, 0);
   }
+  // vista=manos: arquero con la pelota (abrazada y al lanzarla rodando), de frente y de costado
+  if (vista === 'manos') {
+    modelos.forEach((m, i) => { m.raiz.visible = i < 4; });
+    const poses = [[POSE.atajada, 1, 0], [POSE.atajada, 1, Math.PI / 2], [POSE.lanza, 0.3, 0.4], [POSE.lanza, 0.3, Math.PI / 2]];
+    poses.forEach(([estado, t, giro], i) => {
+      const m = modelos[i];
+      m.raiz.position.set((i - 1.5) * 1.1, 0, 0);
+      m.raiz.rotation.y = giro;
+      const p = poseNueva();
+      p.estado = estado; p.t = 0;
+      for (let k = 0; k < 60; k++) { p.t = Math.min(t, p.t + 1 / 30); m.posar(p, 1 / 30); }
+      m.raiz.updateMatrixWorld(true);
+      const a = m.puntoMano(true), b = m.puntoMano(false);
+      const pos = estado === POSE.lanza ? b.clone().add(new THREE.Vector3(Math.sin(giro) * 0.06, -0.08, Math.cos(giro) * 0.06)) : a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(Math.sin(giro), 0, Math.cos(giro)).multiplyScalar(0.13));
+      const bola = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+      bola.position.copy(pos);
+      esc.add(bola);
+    });
+    cam.position.set(0, 1.3, 6);
+    cam.lookAt(0, 0.9, 0);
+  }
   r.render(esc, cam);
+  window.modelos = modelos;
+  window.THREE = THREE;
   window.listo = true;
 </script>
 </body>

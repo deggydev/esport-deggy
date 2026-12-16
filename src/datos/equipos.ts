@@ -1,4 +1,4 @@
-import type { DatosJugador, Equipo, Posicion, Uniforme } from './tipos';
+import type { DatosJugador, DisenoCamiseta, DisenoMedias, DisenoShort, Equipo, Posicion, Uniforme } from './tipos';
 import { aparienciaAzar } from './apariencia';
 import { semilla } from '../nucleo/util';
 
@@ -130,6 +130,23 @@ EQUIPOS.push(
   nuevo('losa8', 'Atlético Villa', 'AVI', 'Villa El Salvador', 'Estadio de la Villa', 'los villeros', 0x14161a, 0x3ccf6e, 0x14161a, 'circulo', 'estrella', 74, 'barrio'),
   nuevo('mercado', 'Unión Central', 'UCE', 'Lima', 'Estadio Central', 'los centrales', 0x8b1e3f, 0xf4f4ee, 0x8b1e3f, 'escudo', 'chevron', 72, 'barrio'),
 );
+
+// Diseños de los uniformes (se pintan sobre la ropa de Ch38): la figura del escudo sugiere la camiseta
+// y lo demás sale del nombre del equipo, así cada club tiene siempre el mismo.
+const POR_FIGURA: Record<string, DisenoCamiseta[]> = {
+  banda: ['banda'], franjas: ['rayas', 'aros', 'rayitas'], chevron: ['v', 'hombros'], estrella: ['liso', 'mangas', 'franja', 'mitades', 'cuadros'],
+};
+const FIJOS: Record<string, DisenoCamiseta> = { deggy: 'v', condores: 'banda', pumas: 'rayas', misti: 'franja', amazonas: 'mangas', titicaca: 'aros', paracas: 'hombros', inca: 'rayitas' };
+const SHORTS: DisenoShort[] = ['liso', 'franja', 'borde', 'franja_borde'];
+const MEDIAS: DisenoMedias[] = ['liso', 'aros', 'borde'];
+for (const e of EQUIPOS) {
+  const h = hashId(e.id + '|uniforme');
+  const ops = POR_FIGURA[e.escudo.figura] ?? ['liso'];
+  e.local.diseno ??= FIJOS[e.id] ?? ops[h % ops.length];
+  e.local.disenoShort ??= SHORTS[(h >> 3) % SHORTS.length];
+  e.local.disenoMedias ??= MEDIAS[(h >> 6) % MEDIAS.length];
+  e.arquero.diseno ??= (['liso', 'hombros', 'mangas'] as const)[(h >> 9) % 3];
+}
 
 export const equiposDeLiga = (liga: string) => EQUIPOS.filter((e) => e.liga === liga);
 

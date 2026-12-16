@@ -4,8 +4,9 @@ import type { Vitrina } from '../mundo/vitrina';
 import type { Apariencia, DatosJugador, Posicion } from '../datos/tipos';
 import {
   aparienciaBase, PIELES, COLORES_CABELLO, COLORES_OJOS, COLORES_ACCESORIO, COLORES_BOTINES,
-  OP_CABELLO, OP_BARBA, OP_ADORNO, OP_ROSTRO, OP_CEJAS, OP_LENTES, OP_ACCESORIO,
+  OP_CABELLO, OP_BARBA, OP_ADORNO, OP_ROSTRO, OP_CEJAS, OP_LENTES, OP_ACCESORIO, CH38_PIEL, CH38_OJOS, CH38_CABELLO, OP_BOTIN,
 } from '../datos/apariencia';
+import { esModeloCh38 } from '../mundo/jugador3d';
 import { datos, guardar } from '../nucleo/guardado';
 import { equipoPorId } from '../datos/equipos';
 import { cargarFoto } from '../mundo/cara';
@@ -34,6 +35,12 @@ export function pantallaCreador(app: App, vitrina: Vitrina) {
   let pestana: 'datos' | 'cara' | 'cabello' | 'cuerpo' = 'datos';
   const eq = equipoPorId(datos.config.local);
   const ap = j.apariencia;
+  // con el futbolista Ch38 se arranca con él tal cual y los cambios se hacen encima (sin tocar el modelo)
+  const ch38 = esModeloCh38();
+  if (ch38 && !ap.personalizada) {
+    Object.assign(ap, { personalizada: true, piel: -1, ojos: -1, colorCabello: -1, cabello: 'original', barba: 'ninguna', adorno: 'ninguno', lentes: 'ninguno', accesorio: 'ninguno' });
+    delete ap.foto;
+  }
 
   const refrescar = () => {
     const uni = j.pos === 'POR' ? eq.arquero : eq.local;
@@ -71,6 +78,9 @@ export function pantallaCreador(app: App, vitrina: Vitrina) {
     pintarP();
     return p;
   };
+  // paleta con una primera muestra "original" (valor -1 = el color propio de Ch38)
+  const paletaConOriginal = (original: number, colores: number[], actual: () => number, poner: (i: number) => void) =>
+    paleta([original, ...colores], () => actual() + 1, (i) => poner(i - 1));
   const campo = (titulo: string, ...hijos: (HTMLElement | string)[]) => h('div', { class: 'campo' }, h('label', {}, titulo), ...hijos);
   const texto = (valor: string, poner: (v: string) => void, max = 16) => {
     const i = h('input', { type: 'text', value: valor, maxlength: max });
@@ -119,6 +129,24 @@ export function pantallaCreador(app: App, vitrina: Vitrina) {
         campo('PIE HÁBIL', selector([{ id: 'der', nombre: 'Derecho' }, { id: 'izq', nombre: 'Zurdo' }], () => j.pie, (v) => (j.pie = v))),
         campo('ESTILO DE JUEGO', selector(Object.entries(ESTILOS).map(([id, e]) => ({ id, nombre: e.n })), () => estilo, (v) => { estilo = v; Object.assign(j, ESTILOS[v].s); pintarStats(); })),
         stats,
+      );
+    } else if (pestana === 'cara' && ch38) {
+      cuerpo.append(
+        campo('TONO DE PIEL (el primero es el original)', paletaConOriginal(CH38_PIEL, PIELES, () => ap.piel, (i) => (ap.piel = i))),
+        campo('COLOR DE OJOS (el primero es el original)', paletaConOriginal(CH38_OJOS, COLORES_OJOS, () => ap.ojos, (i) => (ap.ojos = i))),
+        campo('ADORNOS EN LA CARA', selector(OP_ADORNO, () => ap.adorno ?? 'ninguno', (v) => (ap.adorno = v))),
+      );
+    } else if (pestana === 'cabello' && ch38) {
+      cuerpo.append(
+        campo('PEINADO', selector(OP_CABELLO, () => ap.cabello, (v) => (ap.cabello = v))),
+        campo('COLOR DE CABELLO (el primero es el original)', paletaConOriginal(CH38_CABELLO, COLORES_CABELLO, () => ap.colorCabello, (i) => (ap.colorCabello = i))),
+        campo('BARBA (del color del cabello)', selector(OP_BARBA, () => ap.barba, (v) => (ap.barba = v))),
+      );
+    } else if (pestana === 'cuerpo' && ch38) {
+      cuerpo.append(
+        campo('ESTATURA', rango(0.92, 1.08, 0.01, ap.altura, (n) => (ap.altura = n))),
+        campo('ESTILO DE LOS CHIMPUNES', selector(OP_BOTIN.map((o) => ({ id: String(o.id), nombre: o.nombre })), () => String(ap.estiloBotin ?? 0), (v) => (ap.estiloBotin = Number(v)))),
+        campo('COLOR DE LOS CHIMPUNES', paleta(COLORES_BOTINES, () => ap.botines, (i) => (ap.botines = i))),
       );
     } else if (pestana === 'cara') {
       const archivo = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });

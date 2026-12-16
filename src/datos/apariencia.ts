@@ -1,3 +1,4 @@
+import { semilla } from '../nucleo/util';
 import type { Apariencia, EstiloCabello, Barba, Rostro, Cejas, Lentes, Accesorio, Adorno } from './tipos';
 
 // tonos de piel algo menos saturados (se ven más naturales con la luz del estadio)
@@ -6,8 +7,19 @@ export const COLORES_CABELLO = [0x141210, 0x2b1d14, 0x4a2f1c, 0x7a4f2a, 0xb07a3c
 export const COLORES_OJOS = [0x3b2414, 0x6b4423, 0x2f6b3a, 0x3a6ea8, 0x7a7a7a];
 export const COLORES_ACCESORIO = [0xffffff, 0x111111, 0xe5484d, 0xff8a1f, 0x3ccf6e, 0x3a6ea8, 0xf2c94c];
 export const COLORES_BOTINES = [0x111111, 0xffffff, 0xff8a1f, 0xe5484d, 0x3df2ff, 0xf2c94c, 0x7c4dff, 0x3ccf6e];
+// colores propios del futbolista Ch38 (la muestra "original" de cada paleta)
+export const CH38_PIEL = 0xb4937c;
+export const CH38_OJOS = 0x4a3220;
+export const CH38_CABELLO = 0x1c1713;
 
 export const OP_CABELLO: { id: EstiloCabello; nombre: string }[] = [
+  { id: 'original', nombre: 'Original' },
+  { id: 'degradado', nombre: 'Degradado' },
+  { id: 'rapado_lados', nombre: 'Rapado a los lados' },
+  { id: 'copete', nombre: 'Copete' },
+  { id: 'cresta', nombre: 'Cresta' },
+  { id: 'volumen', nombre: 'Con volumen' },
+  { id: 'melena', nombre: 'Melena' },
   { id: 'calvo', nombre: 'Calvo' },
   { id: 'rapado', nombre: 'Rapado' },
   { id: 'corto', nombre: 'Corto' },
@@ -30,6 +42,13 @@ export const OP_CABELLO: { id: EstiloCabello; nombre: string }[] = [
   { id: 'moñitos', nombre: 'Dos moñitos' },
   { id: 'moño_mechones', nombre: 'Moño con mechones' },
   { id: 'codino', nombre: 'Rulos con colita' },
+];
+export const OP_BOTIN: { id: number; nombre: string }[] = [
+  { id: 0, nombre: 'Originales' },
+  { id: 1, nombre: 'De un color' },
+  { id: 2, nombre: 'Dos colores' },
+  { id: 3, nombre: 'Negros con suela de color' },
+  { id: 4, nombre: 'Punta de otro color' },
 ];
 export const OP_ADORNO: { id: Adorno; nombre: string }[] = [
   { id: 'ninguno', nombre: 'Nada' },
@@ -80,7 +99,41 @@ export function aparienciaBase(): Apariencia {
 }
 
 // Apariencia al azar para los jugadores de los equipos (con semilla para que no cambie).
-export function aparienciaAzar(r: () => number): Apariencia {
+export function aparienciaAzar(r0: () => number): Apariencia {
+  const antes = aparienciaAntigua(r0);
+  const r = semilla(Math.floor(antes.altura * 1e7) ^ (antes.botines * 7919));
+  const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];
+  // cortes hechos con el pelo de Ch38 (los más) y algunos peinados de pieza
+  const cortes: EstiloCabello[] = [
+    'original', 'original', 'original', 'degradado', 'degradado', 'degradado', 'rapado_lados', 'rapado_lados', 'copete', 'copete',
+    'cresta', 'volumen', 'melena', 'rapado', 'rapado', 'calvo', 'afro', 'rulos', 'crespo', 'twists', 'rastas', 'trenzas_pegadas',
+  ];
+  const barbas: Barba[] = ['ninguna', 'ninguna', 'ninguna', 'ninguna', 'tres_dias', 'tres_dias', 'tres_dias', 'candado', 'candado', 'chivo', 'bigote', 'completa'];
+  // tonos de piel: más trigueños y morenos, como en el Perú; a veces el de Ch38
+  const pieles = [-1, -1, 0, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 7];
+  const tinte = r();
+  return {
+    personalizada: true,
+    piel: pick(pieles),
+    rostro: 'ovalado',
+    cabello: pick(cortes),
+    colorCabello: tinte < 0.72 ? -1 : tinte < 0.9 ? Math.floor(r() * 3) : 3 + Math.floor(r() * 6),
+    barba: pick(barbas),
+    ojos: r() < 0.8 ? -1 : Math.floor(r() * COLORES_OJOS.length),
+    cejas: 'normales',
+    lentes: 'ninguno',
+    accesorio: 'ninguno',
+    colorAccesorio: 0,
+    altura: 0.94 + r() * 0.12,
+    contextura: 1,
+    botines: Math.floor(r() * COLORES_BOTINES.length),
+    estiloBotin: Math.floor(r() * OP_BOTIN.length),
+    adorno: r() < 0.12 ? pick(['aretes', 'arete', 'arete', 'piercing_ceja', 'tira_nasal', 'curita'] as const) : 'ninguno',
+  };
+}
+
+// La de antes: se sigue llamando para gastar los mismos números del azar (nombres y fuerzas de los planteles no cambian).
+function aparienciaAntigua(r: () => number): Apariencia {
   const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];
   const pesoCabello: EstiloCabello[] = ['corto', 'corto', 'corto', 'rapado', 'rapado', 'peinado', 'flequillo', 'rulos', 'afro', 'largo', 'cola', 'mono', 'mohicano', 'calvo', 'trenzas', 'hippie', 'cola_cerquillo', 'twists', 'rastas', 'trenzas_pegadas', 'high_top', 'crespo', 'crespo', 'moñitos', 'moño_mechones'];
   const barbas: Barba[] = ['ninguna', 'ninguna', 'ninguna', 'tres_dias', 'tres_dias', 'candado', 'chivo', 'bigote', 'completa'];

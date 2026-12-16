@@ -18,7 +18,7 @@ export interface Lujo {
   hecho: boolean;
 }
 
-export type Estado = 'libre' | 'barrida' | 'caido' | 'cabezazo' | 'estirada' | 'patada' | 'celebra' | 'quieto' | 'atajada' | 'lateral' | 'finta';
+export type Estado = 'libre' | 'barrida' | 'caido' | 'cabezazo' | 'estirada' | 'patada' | 'celebra' | 'quieto' | 'atajada' | 'lateral' | 'finta' | 'lanza';
 
 export class Jugador {
   pos = new THREE.Vector3();
@@ -140,6 +140,10 @@ export class Jugador {
       case 'atajada':
         this.vel.multiplyScalar(Math.exp(-8 * dt));
         break;
+      case 'lanza': // arquero que la lanza rodando con la mano
+        this.vel.multiplyScalar(Math.exp(-8 * dt));
+        if (this.tEstado > 0.75) this.cambiar('libre');
+        break;
       case 'celebra':
       case 'quieto':
       case 'lateral':
@@ -204,6 +208,7 @@ export class Jugador {
       case 'celebra': return POSE.celebra;
       case 'atajada': return POSE.atajada;
       case 'lateral': return POSE.lateral;
+      case 'lanza': return POSE.lanza;
       case 'finta': return this.lujo?.tipo === 'bicicleta' ? POSE.bicicleta : this.lujo?.tipo === 'ruleta' || this.lujo?.tipo === 'autopase' || this.lujo?.tipo === 'huacha' ? POSE.normal : POSE.finta;
       default: return this.arquero ? POSE.listo : POSE.normal;
     }
